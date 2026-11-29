@@ -1,0 +1,52 @@
+/* The sign-in: the loading screen's blue, and only the passphrase as it is typed. */
+@font-face {
+  font-family: 'GameFont';
+  src: url('../../assets/font.ttf') format('truetype');
+  /* Stars in another font would jump when it arrives: wait for it instead. */
+  font-display: block;
+}
+:root {
+  /* Set by login.ts, as viewport.ts does in the game. */
+  --font-pixel: 2px;
+  font-family: 'GameFont', monospace;
+  font-size: calc(16 * var(--font-pixel));
+  font-synthesis: none;
+  font-kerning: none;
+  color: #fff1d6;
+  background: #143f5b;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100svh; padding: 16px;
+  /* One column the page's width: sized by its content, the unwrapped line would widen it. */
+  display: grid; place-items: center; grid-template-columns: minmax(0, 1fr);
+  overflow: hidden; overscroll-behavior: none;
+}
+form { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: 100%; }
+p { margin: 0; line-height: 1; text-shadow: 2px 2px 0 #132d32; }
+/* Wraps at 30 stars (each one 0 wide), always at least the caret's line tall. */
+#passphrase {
+  --caret: #fff1d64d;
+  /* The font draws * two of its pixels above the small letters: the mark follows. */
+  --caret-top: calc(0.3125em - 2em / 16);
+  width: max-content; max-width: min(30ch, 100%); min-height: 1em;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  -webkit-user-select: none; user-select: none;
+}
+/* Below the line, so the line stays in the middle; fades once typing starts again. */
+#error {
+  position: absolute; top: 100%; left: 0; right: 0; margin-top: calc(8 * var(--font-pixel));
+  text-align: center; transition: opacity 300ms ease-out;
+}
+#error[data-faded] { opacity: 0; }
+/* Takes the keystrokes; the line shows them. 16px keeps iOS from zooming. */
+#code {
+  position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0;
+  font-size: 16px; opacity: 0; pointer-events: none;
+}
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) { #error { transition: none; } }
