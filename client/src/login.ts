@@ -25,7 +25,6 @@ const show = () => {
   const view = masked(input.value, input.selectionStart ?? end, input.selectionEnd ?? end);
   renderCaret(line, view.text, view.start, view.end);
 };
-// input also covers a password manager filling the field.
 input.addEventListener('input', () => {
   error.dataset.faded = '';
   show();

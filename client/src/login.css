@@ -15,6 +15,8 @@
   color: #fff1d6;
   background: #143f5b;
   color-scheme: light;
+  /* Nothing to point at: only typing. */
+  cursor: none;
 }
 * { box-sizing: border-box; }
 body {

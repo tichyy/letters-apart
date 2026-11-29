@@ -11,9 +11,12 @@
        its script, its styles and the font are reachable without a session. -->
   <body>
     <form id="sign-in" method="post" action="/login" novalidate>
-      <label for="code" class="visually-hidden">Your private passphrase</label>
-      <input id="code" name="code" type="password" autocomplete="current-password"
-        required enterkeyhint="go" spellcheck="false" autofocus>
+      <!-- A plain text field (the page shows only stars), so browsers and password
+           managers don't take it for a login: nothing offers to save or fill it. -->
+      <label for="code" class="visually-hidden">Your secret words</label>
+      <input id="code" name="code" type="text" autocomplete="off" autocapitalize="off"
+        autocorrect="off" spellcheck="false" enterkeyhint="go" required autofocus
+        data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other">
       <p id="passphrase" aria-hidden="true"></p>
       <p id="error" role="alert"><!-- error --></p>
       <button type="submit" class="visually-hidden">Come inside</button>
