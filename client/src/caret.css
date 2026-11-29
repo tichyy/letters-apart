@@ -1,0 +1,7 @@
+/* The text mark, drawn instead of the browser's caret: the middle half of the letter
+   cell, from 0.3125em down, over the small letters. Faint brown on paper and bubbles;
+   a page can set its own colour, and its own top for letters that sit higher. */
+:root { --caret: #79573518; --caret-top: 0.3125em; }
+.caret {
+  background: linear-gradient(var(--caret), var(--caret)) 0 var(--caret-top) / 100% 0.5em no-repeat;
+}
