@@ -7,13 +7,27 @@ photos live on disk.
 ## Run locally
 
 ```sh
+cp .env.example .env
 docker compose up --build
 ```
 
-Open <http://localhost:8000> in two browser tabs and choose different homes.
+Open <http://localhost:8000> and sign in with a passphrase from `.env`: each one
+opens its own home, so use two browsers (or a private window) to play both sides.
 The Compose volume preserves postcards and photos across container restarts.
-Local Compose is open and bound to loopback. Optional local settings are
-documented in `.env.example`.
+Use Chrome or Firefox: the session cookie is `Secure`, which Safari refuses over
+plain HTTP, even on localhost.
+
+### Develop
+
+```sh
+npm --prefix client run build   # the sign-in page is served built, even in development
+uv run uvicorn server.app:app --reload --env-file .env
+npm --prefix client run dev
+```
+
+Open <http://localhost:5173>. The development server asks the game server before
+serving a page, so sign-in works as in production. After changing the sign-in
+page, build the client again and restart the game server.
 
 ## Deploy to Railway
 

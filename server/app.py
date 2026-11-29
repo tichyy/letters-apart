@@ -1,4 +1,4 @@
-"""Development: uv run uvicorn server.app:app --reload. Production: build the client first."""
+"""Development: uv run uvicorn server.app:app --reload --env-file .env (see README). Production: build the client first."""
 
 import asyncio
 import contextlib
