@@ -38,11 +38,7 @@ show();
 addEventListener('click', () => input.focus());
 input.focus();
 
+// Enter with nothing typed does nothing.
 form.addEventListener('submit', event => {
-  // No known passphrase is this short: say so here, without spending an attempt.
-  if (input.value.length >= 15) return;
-  event.preventDefault();
-  if (!input.value) return;
-  error.textContent = 'That passphrase is not recognised.';
-  delete error.dataset.faded;
+  if (!input.value) event.preventDefault();
 });

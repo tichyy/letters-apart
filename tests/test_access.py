@@ -315,13 +315,14 @@ def test_partial_or_identical_codes_are_rejected(private_app, monkeypatch):
         Access(DIST)
 
 
-@pytest.mark.parametrize(
-    "passphrase", ["too short", "x" * 14, " " + LEFT_CODE, LEFT_CODE + " ", "é" * 129]
-)
-def test_passphrase_limits_are_enforced(private_app, monkeypatch, passphrase):
+@pytest.mark.parametrize("passphrase", ["a", "x" * 14, " " + LEFT_CODE, "é" * 300])
+def test_any_passphrase_signs_in(tmp_path, monkeypatch, passphrase):
+    monkeypatch.setenv("POSTCARD_REQUIRE_AUTH", "1")
     monkeypatch.setenv("POSTCARD_ACCESS_LEFT", passphrase)
-    with pytest.raises(ValueError, match="at least 15 characters"):
-        Access(DIST)
+    monkeypatch.setenv("POSTCARD_ACCESS_RIGHT", RIGHT_CODE)
+    app = create_app(tmp_path / "cards.sqlite3", dist=DIST)
+    with TestClient(app, base_url=ORIGIN) as client:
+        assert sign_in(client, passphrase).headers["location"] == "/?player=left"
 
 
 def test_signed_in_owner_can_move_their_home_to_another_window(private_app):

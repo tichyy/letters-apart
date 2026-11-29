@@ -52,12 +52,10 @@ class Access:
         self.total: deque[float] = deque()
         if not self.enabled:
             return
-        if any(
-            len(code) < 15 or len(code.encode()) > 256 or code != code.strip()
-            for code in codes.values()
-        ):
+        # Any passphrase will do, but an empty one would let in an empty form.
+        if not all(codes.values()):
             raise ValueError(
-                "Set POSTCARD_ACCESS_LEFT and POSTCARD_ACCESS_RIGHT to distinct passphrases of at least 15 characters, up to 256 UTF-8 bytes, without leading or trailing spaces."
+                "Set POSTCARD_ACCESS_LEFT and POSTCARD_ACCESS_RIGHT to the two players' passphrases."
             )
         if codes["left"] == codes["right"]:
             raise ValueError("Each player needs a different passphrase.")
