@@ -1,0 +1,7 @@
+<!doctype html>
+<!-- A stand-in for the built sign-in page (client/login.html), so the server tests need no client build. -->
+<script type="module" src="/assets/login-test.js"></script>
+<link rel="modulepreload" href="/assets/shared-test.js">
+<link rel="stylesheet" href="/assets/login-test.css">
+<form method="post" action="/login"><input name="code" type="password"></form>
+<p role="alert"><!-- error --></p>

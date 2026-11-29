@@ -3,10 +3,12 @@
 import asyncio
 import hashlib
 import hmac
+import html
 import json
 import os
 import time
 from collections import deque
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from starlette.requests import HTTPConnection, Request
@@ -23,8 +25,22 @@ ATTEMPTS_PER_CLIENT = 20
 ATTEMPTS_TOTAL = 300
 
 
+# Where the built sign-in page shows its error.
+ERROR_SLOT = "<!-- error -->"
+SECURITY_HEADERS = {
+    "Cache-Control": "no-store",
+    # no-referrer makes browsers send Origin: null for form POSTs,
+    # which would fail the login's same-origin check.
+    "Referrer-Policy": "same-origin",
+    "X-Frame-Options": "DENY",
+    # The page's script, styles and font are its own files; the favicon is inlined.
+    # The script sends the form itself (connect-src).
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+}
+
+
 class Access:
-    def __init__(self):
+    def __init__(self, dist: Path):
         codes = {
             side: os.environ.get(f"POSTCARD_ACCESS_{side.upper()}", "")
             for side in ("left", "right")
@@ -37,12 +53,10 @@ class Access:
         self.total: deque[float] = deque()
         if not self.enabled:
             return
-        if any(
-            len(code) < 15 or len(code.encode()) > 256 or code != code.strip()
-            for code in codes.values()
-        ):
+        # Any passphrase will do, but an empty one would let in an empty form.
+        if not all(codes.values()):
             raise ValueError(
-                "Set POSTCARD_ACCESS_LEFT and POSTCARD_ACCESS_RIGHT to distinct passphrases of at least 15 characters, up to 256 UTF-8 bytes, without leading or trailing spaces."
+                "Set POSTCARD_ACCESS_LEFT and POSTCARD_ACCESS_RIGHT to the two players' passphrases."
             )
         if codes["left"] == codes["right"]:
             raise ValueError("Each player needs a different passphrase.")
@@ -58,6 +72,7 @@ class Access:
             side: hmac.digest(self.key, code.encode(), "sha256")
             for side, code in codes.items()
         }
+        self.page, self.public = sign_in_page(dist)
 
     def issue(self, side: str) -> str:
         payload = f"{side}.{int(time.time()) + SESSION_SECONDS}"
@@ -107,7 +122,7 @@ class Access:
 
     async def login(self, request: Request):
         if request.method == "GET":
-            return login_page()
+            return self.login_page()
         if request.method != "POST":
             return HTMLResponse(
                 "Method not allowed.", status_code=405, headers={"Allow": "GET, POST"}
@@ -119,14 +134,14 @@ class Access:
         except ValueError:
             same_origin = False
         if not same_origin:
-            return login_page("Refresh this sign-in page and try again.", 403)
+            return self.login_page("Refresh this sign-in page and try again.", 403)
         if (
             request.headers.get("content-type", "").split(";", 1)[0]
             != "application/x-www-form-urlencoded"
         ):
-            return login_page("Please use the sign-in form.", 415)
+            return self.login_page("Please use the sign-in form.", 415)
         if not self.admit(request.client.host if request.client else ""):
-            response = login_page("Too many attempts. Please wait a minute.", 429)
+            response = self.login_page("Too many attempts. Please wait a minute.", 429)
             response.headers["Retry-After"] = "60"
             return response
 
@@ -142,7 +157,7 @@ class Access:
             form = await asyncio.wait_for(read_form(), timeout=5)
             code = form.get("code", [""])[0]
         except (ValueError, UnicodeError, asyncio.TimeoutError):
-            return login_page("Please try signing in again.", 400)
+            return self.login_page("Please try signing in again.", 400)
         candidate = hmac.digest(self.key, code.encode(), "sha256")
         matches = [
             side
@@ -150,7 +165,7 @@ class Access:
             if hmac.compare_digest(candidate, expected)
         ]
         if not matches:
-            return login_page("That passphrase is not recognised.", 401)
+            return self.login_page("wrong", 401)
         side = matches[0]
         response = RedirectResponse(f"/?player={side}", status_code=303)
         response.set_cookie(
@@ -163,6 +178,37 @@ class Access:
             path="/",
         )
         return response
+
+    def login_page(self, error: str = "", status: int = 200):
+        # Error messages are fixed server strings; submitted codes are never echoed.
+        return HTMLResponse(
+            self.page.replace(ERROR_SLOT, html.escape(error)),
+            status_code=status,
+            headers=SECURITY_HEADERS,
+        )
+
+
+def sign_in_page(dist: Path) -> tuple[str, frozenset[str]]:
+    """The built sign-in page, and the paths of the files it loads, which are served
+    before sign-in. Vite's manifest lists them: its script, the chunks that script
+    imports, their styles and the font."""
+    try:
+        page = (dist / "login.html").read_text()
+        manifest = json.loads((dist / ".vite/manifest.json").read_text())
+    except FileNotFoundError as error:
+        raise RuntimeError(
+            f"The sign-in page is built with the client: run npm --prefix client run build ({error.filename} is missing)."
+        ) from None
+    if ERROR_SLOT not in page:
+        raise RuntimeError(f"The built sign-in page has no {ERROR_SLOT} for its errors.")
+    files: set[str] = set()
+    pending = ["login.html"]
+    while pending:
+        chunk = manifest[pending.pop()]
+        files.add(chunk["file"])
+        files.update(chunk.get("css", []), chunk.get("assets", []))
+        pending.extend(key for key in chunk.get("imports", []) if manifest[key]["file"] not in files)
+    return page, frozenset(f"/{file}" for file in files)
 
 
 class AccessMiddleware:
@@ -196,6 +242,9 @@ class AccessMiddleware:
         if scope["type"] == "http" and path == "/login":
             response = await self.access.login(Request(scope, receive))
             await response(scope, receive, private_send)
+            return
+        if scope["type"] == "http" and path in self.access.public:
+            await self.app(scope, receive, private_send)
             return
         session = self.access.session(connection)
         if scope["type"] == "websocket":
@@ -254,36 +303,3 @@ def private_policy(policy: bytes | None) -> bytes:
         if directive.strip() and directive.strip().lower() not in (b"public", b"private")
     ]
     return b", ".join([b"private", *directives])
-
-
-def login_page(error: str = "", status: int = 200):
-    # Error messages are fixed server strings; submitted codes are never echoed.
-    return HTMLResponse(
-        f"""<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Letters Apart · Sign in</title>
-<style>
-* {{ box-sizing: border-box; }}
-body {{ margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 24px; background: #143f5b; color: #513e35; font: 18px/1.5 Georgia, serif; }}
-main {{ width: min(100%, 400px); padding: 32px; border-radius: 12px; background: #f8ecd4; }}
-h1 {{ margin: 0 0 12px; font-size: 32px; }}
-label, input, button {{ display: block; width: 100%; }}
-input, button {{ margin-top: 10px; padding: 12px; font: inherit; border-radius: 6px; border: 1px solid #8e6247; }}
-button {{ background: #77503c; color: #fff3dc; cursor: pointer; }}
-.error {{ color: #942b23; }}
-</style><main><h1>Letters Apart</h1><p>A little place for the two of you.</p>
-<form method="post" action="/login"><label for="code">Your private passphrase</label>
-<input id="code" name="code" type="password" autocomplete="current-password" required minlength="15" maxlength="256" autofocus>
-<p>Stay signed in on this browser for 90 days.</p>
-<button type="submit">Come inside</button></form>
-<p class="error" role="alert">{error}</p></main></html>""",
-        status_code=status,
-        headers={
-            "Cache-Control": "no-store",
-            # no-referrer makes browsers send Origin: null for form POSTs,
-            # which would fail the login's same-origin check.
-            "Referrer-Policy": "same-origin",
-            "X-Frame-Options": "DENY",
-            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-        },
-    )

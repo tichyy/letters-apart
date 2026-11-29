@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#143f5b" />
+    <title>Letters Apart · Sign in</title>
+    <script type="module" src="/src/login.ts"></script>
+  </head>
+  <!-- Served by the server before sign-in, with the error filled in. Only this page,
+       its script, its styles and the font are reachable without a session. -->
+  <body>
+    <form id="sign-in" method="post" action="/login" novalidate>
+      <!-- A plain text field (the page shows only stars), so browsers and password
+           managers don't take it for a login: nothing offers to save or fill it. -->
+      <label for="code" class="visually-hidden">Your secret words</label>
+      <input id="code" name="code" type="text" autocomplete="off" autocapitalize="off"
+        autocorrect="off" spellcheck="false" enterkeyhint="go" required autofocus
+        data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other">
+      <p id="passphrase" aria-hidden="true"></p>
+      <p id="error" role="alert"><!-- error --></p>
+      <button type="submit" class="visually-hidden">Come inside</button>
+    </form>
+  </body>
+</html>

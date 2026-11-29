@@ -1,4 +1,6 @@
+import shutil
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +15,8 @@ LEFT_CODE = "quiet amber reeds"
 RIGHT_CODE = "moss silver tide"
 ORIGIN = "https://letters.example"
 WS_ORIGIN = "wss://letters.example"
+# A stand-in for the built client, with its sign-in page.
+DIST = Path(__file__).parent / "fixtures/dist"
 
 
 @pytest.fixture
@@ -20,7 +24,7 @@ def private_app(tmp_path, monkeypatch):
     monkeypatch.setenv("POSTCARD_REQUIRE_AUTH", "1")
     monkeypatch.setenv("POSTCARD_ACCESS_LEFT", LEFT_CODE)
     monkeypatch.setenv("POSTCARD_ACCESS_RIGHT", RIGHT_CODE)
-    return create_app(tmp_path / "cards.sqlite3")
+    return create_app(tmp_path / "cards.sqlite3", dist=DIST)
 
 
 def sign_in(client, code=LEFT_CODE):
@@ -54,6 +58,9 @@ def test_all_game_routes_require_access_but_healthcheck_stays_public(private_app
             "/",
             "/?player=left",
             "/assets/game.js",
+            "/assets/game-test.js",
+            "/login.html",
+            "/.vite/manifest.json",
             "/world.json",
             "/openapi.json",
         ):
@@ -84,6 +91,50 @@ def test_all_game_routes_require_access_but_healthcheck_stays_public(private_app
         page = client.get("/login")
         assert page.status_code == 200
         assert LEFT_CODE not in page.text and RIGHT_CODE not in page.text
+
+
+def test_sign_in_page_and_only_its_own_files_load_before_sign_in(private_app):
+    with TestClient(private_app, base_url=ORIGIN) as client:
+        page = client.get("/login")
+        assert page.status_code == 200
+        assert '<script type="module" src="/assets/login-test.js">' in page.text
+        assert "<!-- error -->" not in page.text
+        policy = page.headers["content-security-policy"]
+        assert "script-src 'self'" in policy and "font-src 'self'" in policy
+        assert "connect-src 'self'" in policy
+        assert "default-src 'none'" in policy and "form-action 'self'" in policy
+        # The entry, the chunk it imports, its styles and its font: from the manifest.
+        for path, body in (
+            ("/assets/login-test.js", "sign in"),
+            ("/assets/shared-test.js", "shared"),
+            ("/assets/login-test.css", "#143f5b"),
+            ("/assets/font-test.ttf", "font"),
+        ):
+            response = client.get(path, follow_redirects=False)
+            assert response.status_code == 200 and body in response.text
+            assert response.headers["cache-control"].startswith("private")
+
+
+def test_sign_in_errors_fill_the_page(private_app):
+    with TestClient(private_app, base_url=ORIGIN) as client:
+        rejected = sign_in(client, "wrong passphrase here")
+        assert rejected.status_code == 401
+        assert '<p role="alert">wrong</p>' in rejected.text
+        assert rejected.headers["content-security-policy"].startswith("default-src 'none'")
+        # A fresh page has an empty error.
+        assert '<p role="alert"></p>' in client.get("/login").text
+
+
+@pytest.mark.parametrize("missing", ["login.html", ".vite/manifest.json"])
+def test_private_server_needs_the_built_sign_in_page(tmp_path, monkeypatch, missing):
+    monkeypatch.setenv("POSTCARD_REQUIRE_AUTH", "1")
+    monkeypatch.setenv("POSTCARD_ACCESS_LEFT", LEFT_CODE)
+    monkeypatch.setenv("POSTCARD_ACCESS_RIGHT", RIGHT_CODE)
+    dist = tmp_path / "dist"
+    shutil.copytree(DIST, dist)
+    (dist / missing).unlink()
+    with pytest.raises(RuntimeError, match="npm --prefix client run build"):
+        create_app(tmp_path / "cards.sqlite3", dist=dist)
 
 
 @pytest.mark.parametrize(
@@ -224,7 +275,7 @@ def test_rotating_codes_invalidates_previous_sessions(
         sign_in(client)
         previous = client.cookies.get(COOKIE)
     monkeypatch.setenv("POSTCARD_ACCESS_LEFT", "c" * 32)
-    with TestClient(create_app(tmp_path / "cards.sqlite3"), base_url=ORIGIN) as client:
+    with TestClient(create_app(tmp_path / "cards.sqlite3", dist=DIST), base_url=ORIGIN) as client:
         client.cookies.set(COOKIE, previous)
         assert client.get("/", follow_redirects=False).headers["location"] == "/login"
         assert sign_in(client, LEFT_CODE).status_code == 401
@@ -253,25 +304,26 @@ def test_production_cannot_start_without_codes(monkeypatch, railway):
     if railway:
         monkeypatch.setenv("RAILWAY_ENVIRONMENT_ID", "production-environment")
     with pytest.raises(ValueError, match="POSTCARD_ACCESS_LEFT"):
-        Access()
+        Access(DIST)
 
 
 def test_partial_or_identical_codes_are_rejected(private_app, monkeypatch):
     monkeypatch.delenv("POSTCARD_ACCESS_RIGHT")
     with pytest.raises(ValueError):
-        Access()
+        Access(DIST)
     monkeypatch.setenv("POSTCARD_ACCESS_RIGHT", LEFT_CODE)
     with pytest.raises(ValueError, match="different"):
-        Access()
+        Access(DIST)
 
 
-@pytest.mark.parametrize(
-    "passphrase", ["too short", "x" * 14, " " + LEFT_CODE, LEFT_CODE + " ", "é" * 129]
-)
-def test_passphrase_limits_are_enforced(private_app, monkeypatch, passphrase):
+@pytest.mark.parametrize("passphrase", ["a", "x" * 14, " " + LEFT_CODE, "é" * 300])
+def test_any_passphrase_signs_in(tmp_path, monkeypatch, passphrase):
+    monkeypatch.setenv("POSTCARD_REQUIRE_AUTH", "1")
     monkeypatch.setenv("POSTCARD_ACCESS_LEFT", passphrase)
-    with pytest.raises(ValueError, match="at least 15 characters"):
-        Access()
+    monkeypatch.setenv("POSTCARD_ACCESS_RIGHT", RIGHT_CODE)
+    app = create_app(tmp_path / "cards.sqlite3", dist=DIST)
+    with TestClient(app, base_url=ORIGIN) as client:
+        assert sign_in(client, passphrase).headers["location"] == "/?player=left"
 
 
 def test_signed_in_owner_can_move_their_home_to_another_window(private_app):
@@ -313,7 +365,7 @@ def test_signed_in_browsers_cache_game_files_but_never_private_data(
     tmp_path, monkeypatch
 ):
     dist = tmp_path / "dist"
-    (dist / "assets").mkdir(parents=True)
+    shutil.copytree(DIST, dist)
     (dist / "index.html").write_text("<script src='/assets/game-1a2b3c.js'></script>")
     (dist / "assets" / "game-1a2b3c.js").write_text("console.log('game')")
     (dist / "player.png").write_bytes(b"\x89PNG sprite")

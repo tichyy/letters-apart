@@ -1,6 +1,7 @@
 import chat from '../../chat.json';
 import { paintBubble, tailHeight, tipInset } from './bubble-art';
 import { layoutBubbles, type BubbleBox } from './bubble-layout';
+import { renderCaret } from './caret';
 import { ChatLog, cleanChat, type Bubble } from './chat';
 import { randomId } from './connection';
 import { snapToGrid } from './pixel-grid';
@@ -229,14 +230,8 @@ export class ChatUI {
     if (bubble.draft !== null) {
       const draft = this.line(bubble.draft);
       draft.classList.add('chat-draft');
-      if (caret !== undefined) {
-        // Marked like the postcard's: a faint block over the letter after the caret,
-        // or a space's width at the end. (Every allowed letter is one UTF-16 unit.)
-        const mark = document.createElement('span');
-        mark.className = 'chat-caret';
-        mark.textContent = bubble.draft[caret] ?? '\u00a0';
-        draft.replaceChildren(bubble.draft.slice(0, caret), mark, bubble.draft.slice(caret + 1));
-      }
+      // Every allowed letter is one UTF-16 unit, so the mark covers a whole letter.
+      if (caret !== undefined) renderCaret(draft, bubble.draft, caret);
       element.append(draft);
     }
   }

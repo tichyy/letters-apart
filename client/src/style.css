@@ -13,8 +13,6 @@
   font-synthesis: none;
   font-kerning: none;
   color-scheme: light;
-  /* The text cursor's mark, on the postcard and in chat bubbles. */
-  --insertion: #79573518;
 }
 
 * { box-sizing: border-box; }
@@ -88,11 +86,6 @@ button:disabled { opacity: 0.6; cursor: var(--cursor-pointer); }
 .chat-bubble canvas { position: absolute; left: 0; top: 0; z-index: -1; }
 .chat-line + .chat-line { margin-top: calc(2 * var(--font-pixel)); }
 .chat-draft { color: #6f6f6f; }
-/* The postcard's text mark (.postcard-insertion): the middle half of the letter cell,
-   from 0.3125em down, in the same faint brown. */
-.chat-caret {
-  background: linear-gradient(var(--insertion), var(--insertion)) 0 0.3125em / 100% 0.5em no-repeat;
-}
 /* Takes the keystrokes; the bubble shows what is typed. 16px keeps iOS from zooming. */
 #chat-input {
   position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0;
@@ -215,8 +208,9 @@ dialog[data-kind="postcard"] :is(.postcard-title, .postcard-message) { caret-col
 dialog[data-kind="compose"] .postcard-back :is(input, textarea)::placeholder {
   color: #d0bda1; opacity: 1;
 }
+/* The caret's mark (caret.css), placed over the field by ui.ts. */
 .postcard-insertion {
-  position: absolute; pointer-events: none; background: var(--insertion);
+  position: absolute; pointer-events: none; background: var(--caret);
 }
 .postcard-text-mirror {
   position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none;

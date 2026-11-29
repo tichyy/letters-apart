@@ -1,4 +1,4 @@
-"""Development: uv run uvicorn server.app:app --reload. Production: build the client first."""
+"""Development: uv run uvicorn server.app:app --reload --env-file .env (see README). Production: build the client first."""
 
 import asyncio
 import contextlib
@@ -37,9 +37,14 @@ class GameFiles(StaticFiles):
 
 
 def create_app(
-    database: Path | None = None, *, image_storage: ImageStorage | None = None
+    database: Path | None = None,
+    *,
+    image_storage: ImageStorage | None = None,
+    dist: Path | None = None,
 ) -> FastAPI:
-    access = Access()
+    # The built client: the game and, before sign-in, the sign-in page.
+    dist = dist or ROOT / "dist"
+    access = Access(dist)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -194,7 +199,6 @@ def create_app(
                 await socket.close(code=code, reason=reason)
 
     # A single Python process serves the built game and its WebSocket endpoint.
-    dist = ROOT / "dist"
     if dist.is_dir():
 
         @app.get("/", include_in_schema=False)
