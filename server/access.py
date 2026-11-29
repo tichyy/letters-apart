@@ -34,7 +34,8 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "same-origin",
     "X-Frame-Options": "DENY",
     # The page's script, styles and font are its own files; the favicon is inlined.
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    # The script sends the form itself (connect-src).
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 }
 
 
@@ -164,7 +165,7 @@ class Access:
             if hmac.compare_digest(candidate, expected)
         ]
         if not matches:
-            return self.login_page("That passphrase is not recognised.", 401)
+            return self.login_page("wrong", 401)
         side = matches[0]
         response = RedirectResponse(f"/?player={side}", status_code=303)
         response.set_cookie(

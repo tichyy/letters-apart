@@ -15,7 +15,8 @@
         background: #143f5b; pointer-events: none;
       }
       /* Everything is drawn at 4× in a 128 px box centred on the screen. */
-      #loader .stage { position: relative; width: 128px; height: 128px; }
+      /* It fades in, so coming from the sign-in (or anywhere) the dog doesn't pop up. */
+      #loader .stage { position: relative; width: 128px; height: 128px; animation: loader-in 300ms ease-out; }
       #loader .hop { position: absolute; inset: 0; }
       /* A pixel shadow under the dog's feet. */
       #loader .hop::after {
@@ -51,6 +52,7 @@
       #loader[data-leaving] .dog { animation: dog-run 333ms step-end infinite, dog-jump 583ms step-end 666ms forwards; }
       #loader[data-leaving] .held { animation: held 583ms step-end 666ms forwards; }
 
+      @keyframes loader-in { from { opacity: 0; } }
       @keyframes loader-out { to { opacity: 0; } }
       /* A real throw: steady speed across, while gravity slows the rise and speeds
          the fall (quadratic easing on each half of the arc). It peaks at 53.3% of
@@ -104,6 +106,7 @@
       }
       /* Reduced motion: a resting dog with its toy on the ground, fading away. */
       @media (prefers-reduced-motion: reduce) {
+        #loader .stage { animation: none; }
         #loader .dog { background-image: var(--dog-idle-1); }
         #loader .held { opacity: 1; background-image: var(--toy-held-2); transform: translate(28px, 64px); }
         #loader .dog, #loader[data-leaving] :is(.hop, .dog, .held, .throw, .spin),

@@ -101,6 +101,7 @@ def test_sign_in_page_and_only_its_own_files_load_before_sign_in(private_app):
         assert "<!-- error -->" not in page.text
         policy = page.headers["content-security-policy"]
         assert "script-src 'self'" in policy and "font-src 'self'" in policy
+        assert "connect-src 'self'" in policy
         assert "default-src 'none'" in policy and "form-action 'self'" in policy
         # The entry, the chunk it imports, its styles and its font: from the manifest.
         for path, body in (
@@ -118,7 +119,7 @@ def test_sign_in_errors_fill_the_page(private_app):
     with TestClient(private_app, base_url=ORIGIN) as client:
         rejected = sign_in(client, "wrong passphrase here")
         assert rejected.status_code == 401
-        assert '<p role="alert">That passphrase is not recognised.</p>' in rejected.text
+        assert '<p role="alert">wrong</p>' in rejected.text
         assert rejected.headers["content-security-policy"].startswith("default-src 'none'")
         # A fresh page has an empty error.
         assert '<p role="alert"></p>' in client.get("/login").text
