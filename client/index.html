@@ -10,6 +10,9 @@
     <!-- Inline, not in style.css: the loader must be styled before any script runs. -->
     <style>
       html { background: #143f5b; }
+      /* Nothing to point at while loading, as on the sign-in. Important, so the
+         hand cursors in style.css can't show through before the world appears. */
+      html:has(body[data-loading]), html:has(body[data-loading]) * { cursor: none !important; }
       #loader {
         position: fixed; inset: 0; z-index: 1; display: grid; place-items: center;
         background: #143f5b; pointer-events: none;

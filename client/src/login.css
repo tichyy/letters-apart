@@ -15,9 +15,9 @@
   color: #fff1d6;
   background: #143f5b;
   color-scheme: light;
-  /* Nothing to point at: only typing. */
-  cursor: none;
 }
+/* Nothing to point at: only typing. Even the hidden field and button show none. */
+* { cursor: none !important; }
 * { box-sizing: border-box; }
 body {
   margin: 0; min-height: 100svh; padding: 16px;
