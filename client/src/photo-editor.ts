@@ -11,6 +11,9 @@ export class PhotoEditor {
   private url?: string;
   private pendingUpload?: { file: File; id: string };
   private disposed = false;
+  /** Photos just viewed, so leafing back through postcards doesn't download them again
+   * (photos are not kept by the browser's cache). Only while viewing, and only a few. */
+  private viewed = new Map<string, Blob>();
   private pointers = new Map<number, Point>();
   private gestureStart?: Point;
   private dragged = false;
@@ -157,8 +160,9 @@ export class PhotoEditor {
     const { generation, signal } = this.begin();
     let url: string | undefined;
     try {
-      const blob = await this.connection.readPhoto(photo.id, signal);
+      const blob = this.viewed.get(photo.id) ?? await this.connection.readPhoto(photo.id, signal);
       if (!this.current(generation)) return false;
+      if (!this.writing) this.remember(photo.id, blob);
       url = URL.createObjectURL(blob);
       const decoded = new Image();
       decoded.src = url;
@@ -209,7 +213,15 @@ export class PhotoEditor {
     this.resize.disconnect();
     this.pointers.clear();
     this.release();
+    this.viewed.clear();
     if (this.pendingUpload) void this.connection.discardPhoto(this.pendingUpload.id).catch(() => {});
+  }
+
+  /** Keep the most recently viewed photos, dropping the oldest past a handful. */
+  private remember(id: string, blob: Blob): void {
+    this.viewed.delete(id);
+    this.viewed.set(id, blob);
+    if (this.viewed.size > 8) this.viewed.delete(this.viewed.keys().next().value!);
   }
 
   private message(error: unknown): string {

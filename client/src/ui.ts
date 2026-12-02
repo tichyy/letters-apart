@@ -8,7 +8,8 @@ import { postcardArt, stampArt } from './art';
 import world from '../../world.json';
 
 // Touch screens have no keyboard shortcuts to show.
-const coarsePointer = () => matchMedia('(any-pointer: coarse)').matches;
+const anyCoarsePointer = matchMedia('(any-pointer: coarse)');
+const coarsePointer = () => anyCoarsePointer.matches;
 /** A date as it is written on the card, in the viewer's time zone: 26. 11. 2026. */
 const postcardDate = (date: Date) => `${date.getDate()}. ${date.getMonth() + 1}. ${date.getFullYear()}`;
 
@@ -164,12 +165,17 @@ export class UI {
     this.events.dispatchEvent(new Event('capturechange'));
   }
 
+  // Called every frame: only touch the page when something changed, or the browser
+  // works out its styles again each frame.
   setHint(text: string): void {
-    this.hint.hidden = !text;
-    this.hint.textContent = coarsePointer() ? text.replace(/^E · /, '') : text;
+    const label = coarsePointer() ? text.replace(/^E · /, '') : text;
+    if (this.hint.hidden !== !text) this.hint.hidden = !text;
+    if (this.hint.textContent !== label) this.hint.textContent = label;
   }
 
-  setGalleryAvailable(available: boolean): void { this.galleryButton.hidden = !available; }
+  setGalleryAvailable(available: boolean): void {
+    if (this.galleryButton.hidden !== !available) this.galleryButton.hidden = !available;
+  }
 
   setDropAvailable(available: boolean): void {
     if (available === !this.dropButton.hidden) return;

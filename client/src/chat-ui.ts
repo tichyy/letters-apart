@@ -148,12 +148,6 @@ export class ChatUI {
   render(anchors: Partial<Record<Side, BubbleAnchor>>): void {
     if (!this.side) return;
     const now = performance.now();
-    const ratio = devicePixelRatio;
-    // Device pixels per font pixel, a whole number (viewport.ts), and per pixel of
-    // the bubble sheet, whose 3-pixel lines are one font pixel.
-    const unit = Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--font-pixel')) * ratio) || 2;
-    const sheetPixel = unit / ratio / 3;
-    const bounds = this.input.parentElement!.getBoundingClientRect();
     // Fill both bubbles, then measure both, then place both together: every read
     // before any write, so the frame lays out once.
     const shown: { side: Side; lines: Bubble['lines'] }[] = [];
@@ -161,7 +155,7 @@ export class ChatUI {
       const { element } = this.bubbles[side];
       const bubble = this.log.bubble(side, now);
       if (!anchors[side] || (!bubble.lines.length && bubble.draft === null)) {
-        element.hidden = true;
+        if (!element.hidden) element.hidden = true;
         delete this.tails[side];
         continue;
       }
@@ -171,6 +165,14 @@ export class ChatUI {
       this.fill(side, bubble, caret);
       shown.push({ side, lines: bubble.lines });
     }
+    // Nothing to measure: no reading styles or layout on the frames without bubbles.
+    if (!shown.length) return;
+    const ratio = devicePixelRatio;
+    // Device pixels per font pixel, a whole number (viewport.ts), and per pixel of
+    // the bubble sheet, whose 3-pixel lines are one font pixel.
+    const unit = Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--font-pixel')) * ratio) || 2;
+    const sheetPixel = unit / ratio / 3;
+    const bounds = this.input.parentElement!.getBoundingClientRect();
     const boxes: Partial<Record<Side, BubbleBox>> = {};
     for (const { side } of shown) {
       const anchor = anchors[side]!;
