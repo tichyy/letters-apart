@@ -3,14 +3,11 @@ import { Connection } from './connection';
 import { WorldScene } from './scene';
 import { frameTiming } from './local-prediction';
 import { UI } from './ui';
-import { faviconUrl, fontUrl, preloadArt } from './art';
+import { fontUrl, preloadArt } from './art';
 import { prepareBubbleArt } from './bubble-art';
 import type { Message } from './protocol';
 import world from '../../world.json';
 import './style.css';
-
-// Imported like all art: an index.html link can't reach ../assets in development.
-document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', type: 'image/png', href: faviconUrl }));
 
 // iOS Safari ignores the viewport's user-scalable=no for pinches, so stop its
 // pinch gesture here: once zoomed in a dialog, the game itself cannot zoom out.

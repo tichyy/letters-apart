@@ -1,17 +1,19 @@
 {
   "_shared-test.js": { "file": "assets/shared-test.js" },
   "index.html": {
-    "file": "assets/game-test.js",
+    "file": "assets/start-test.js",
     "src": "index.html",
     "isEntry": true,
-    "imports": ["_shared-test.js"]
-  },
-  "login.html": {
-    "file": "assets/login-test.js",
-    "src": "login.html",
-    "isEntry": true,
     "imports": ["_shared-test.js"],
-    "css": ["assets/login-test.css"],
+    "dynamicImports": ["src/main.ts"],
+    "css": ["assets/start-test.css"],
     "assets": ["assets/font-test.ttf"]
+  },
+  "src/main.ts": {
+    "file": "assets/game-test.js",
+    "src": "src/main.ts",
+    "isDynamicEntry": true,
+    "imports": ["_shared-test.js"],
+    "css": ["assets/game-test.css"]
   }
 }

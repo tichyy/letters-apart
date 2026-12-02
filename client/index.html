@@ -10,9 +10,14 @@
     <!-- Inline, not in style.css: the loader must be styled before any script runs. -->
     <style>
       html { background: #143f5b; }
-      /* Nothing to point at while loading, as on the sign-in. Important, so the
-         hand cursors in style.css can't show through before the world appears. */
-      html:has(body[data-loading]), html:has(body[data-loading]) * { cursor: none !important; }
+      /* Nothing to point at while signing in or loading: only typing, then waiting.
+         Important, so the hand cursors in style.css can't show through before the
+         world appears. */
+      html:has(body:is([data-sign-in], [data-loading])),
+      html:has(body:is([data-sign-in], [data-loading])) * { cursor: none !important; }
+      /* The server marks the page for signing in (see server/access.py): the loader
+         waits for the passphrase. Past the sign-in, start.ts removes it. */
+      body[data-sign-in] #loader, body:not([data-sign-in]) #sign-in { display: none; }
       #loader {
         position: fixed; inset: 0; z-index: 1; display: grid; place-items: center;
         background: #143f5b; pointer-events: none;
@@ -119,7 +124,23 @@
       }
     </style>
   </head>
+  <!-- Signing in becomes data-sign-in, set by the server (and the dev server), so the
+       right screen shows from the first paint. The game loads into this same page once
+       signed in: a new page would show the system pointer until the mouse next moves. -->
   <body data-loading>
+    <form id="sign-in" method="post" action="/login" novalidate>
+      <!-- A plain text field (the page shows only stars), so browsers and password
+           managers don't take it for a login: nothing offers to save or fill it. -->
+      <label for="code" class="visually-hidden">Your secret words</label>
+      <input id="code" name="code" type="text" autocomplete="off" autocapitalize="off"
+        autocorrect="off" spellcheck="false" enterkeyhint="go" required
+        data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other">
+      <div class="sign-in-line">
+        <p id="passphrase" aria-hidden="true"></p>
+        <p id="error" role="alert"><!-- error --></p>
+      </div>
+      <button type="submit" class="visually-hidden">Come inside</button>
+    </form>
     <main id="game" aria-label="Letters Apart game"></main>
     <div id="interface"></div>
     <div id="loader" role="status" aria-label="Loading">
@@ -128,6 +149,6 @@
         <div class="throw"><div class="spin"></div></div>
       </div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/start.ts"></script>
   </body>
 </html>

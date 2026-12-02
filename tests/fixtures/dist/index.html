@@ -1,3 +1,9 @@
 <!doctype html>
-<!-- A stand-in for the built game. -->
-<script type="module" src="/assets/game-test.js"></script>
+<!-- A stand-in for the built page (client/index.html): the sign-in, then the game, so the server tests need no client build. -->
+<style>#loader { background: #143f5b }</style>
+<script type="module" src="/assets/start-test.js"></script>
+<link rel="modulepreload" href="/assets/shared-test.js">
+<link rel="stylesheet" href="/assets/start-test.css">
+<body data-loading>
+<form id="sign-in" method="post" action="/login"><input name="code" type="text"></form>
+<p role="alert"><!-- error --></p>

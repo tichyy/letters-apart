@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from .access import SESSION_SIDE, Access, AccessMiddleware
+from .access import SESSION_SIDE, Access, AccessMiddleware, page_headers
 from .game import QUIET, SIDES, Game, Peer
 from .image_routes import ImageService
 from .image_routes import router as image_router
@@ -200,12 +200,16 @@ def create_app(
 
     # A single Python process serves the built game and its WebSocket endpoint.
     if dist.is_dir():
+        # The sign-in's page, with the same policy (see access.py).
+        page = dist / "index.html"
+        headers = {
+            **(page_headers(page.read_text()) if page.is_file() else {}),
+            "Cache-Control": "no-cache",
+        }
 
         @app.get("/", include_in_schema=False)
         def index():
-            return FileResponse(
-                dist / "index.html", headers={"Cache-Control": "no-cache"}
-            )
+            return FileResponse(page, headers=headers)
 
         app.mount("/", GameFiles(directory=dist, html=True), name="game")
     else:

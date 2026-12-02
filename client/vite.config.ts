@@ -1,6 +1,5 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -33,16 +32,27 @@ function loaderArt(): Plugin {
 /** The game server, which the dev server hands the API, the game and the sign-in to. */
 const gameServer = 'http://127.0.0.1:8000';
 
+/** The body the page starts with (index.html), and the one that asks for the passphrase. */
+const loadingBody = '<body data-loading>';
+const signInBody = '<body data-sign-in>';
+
 /**
  * Sign-in in development, as in the built game: before serving a page, ask the game
  * server whether it would, and pass on its redirect (to /login, or to your own home).
- * The rules stay in one place, server/access.py. The sign-in page itself is the game
- * server's, built: after changing it, build the client and restart the server.
+ * The rules stay in one place, server/access.py. At /login the page asks for the
+ * passphrase, as server/access.py marks it; the form still posts to the game server.
+ * (The game server reads the built page when it starts: after building the client,
+ * restart it.)
  */
 function devSignIn(): Plugin {
   return {
     name: 'dev-sign-in',
     apply: 'serve',
+    transformIndexHtml(html, context) {
+      if (context.originalUrl?.split('?')[0] !== '/login') return html;
+      if (!html.includes(loadingBody)) throw new Error(`index.html has no ${loadingBody} to mark for signing in.`);
+      return html.replace(loadingBody, signInBody);
+    },
     configureServer(server) {
       server.middlewares.use(async (request, response, next) => {
         const url = request.url ?? '/';
@@ -76,13 +86,7 @@ export default defineConfig({
   build: {
     outDir: '../dist',
     emptyOutDir: true,
-    rollupOptions: {
-      input: {
-        index: fileURLToPath(new URL('index.html', import.meta.url)),
-        login: fileURLToPath(new URL('login.html', import.meta.url)),
-      },
-    },
-    // The server reads it to let the sign-in page's own files through before sign-in.
+    // The server reads it to let the sign-in's own files through before sign-in.
     manifest: true,
   },
   server: {
@@ -91,9 +95,8 @@ export default defineConfig({
     proxy: {
       '/api': { target: gameServer },
       '/ws': { target: 'ws://127.0.0.1:8000', ws: true },
-      // The sign-in page and its built files (the game's own come from Vite).
-      '^/login$': { target: gameServer },
-      '/assets/': { target: gameServer },
+      // Sending the passphrase. The page at /login is Vite's own index.html.
+      '^/login$': { target: gameServer, bypass: request => request.method === 'GET' ? request.url : undefined },
     },
   },
 });

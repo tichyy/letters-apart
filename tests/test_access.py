@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import shutil
 import time
 from pathlib import Path
@@ -59,7 +61,8 @@ def test_all_game_routes_require_access_but_healthcheck_stays_public(private_app
             "/?player=left",
             "/assets/game.js",
             "/assets/game-test.js",
-            "/login.html",
+            "/assets/game-test.css",
+            "/index.html",
             "/.vite/manifest.json",
             "/world.json",
             "/openapi.json",
@@ -97,7 +100,9 @@ def test_sign_in_page_and_only_its_own_files_load_before_sign_in(private_app):
     with TestClient(private_app, base_url=ORIGIN) as client:
         page = client.get("/login")
         assert page.status_code == 200
-        assert '<script type="module" src="/assets/login-test.js">' in page.text
+        # The game's page, marked to ask for the passphrase first.
+        assert '<script type="module" src="/assets/start-test.js">' in page.text
+        assert "<body data-sign-in>" in page.text and "data-loading" not in page.text
         assert "<!-- error -->" not in page.text
         policy = page.headers["content-security-policy"]
         assert "script-src 'self'" in policy and "font-src 'self'" in policy
@@ -105,14 +110,69 @@ def test_sign_in_page_and_only_its_own_files_load_before_sign_in(private_app):
         assert "default-src 'none'" in policy and "form-action 'self'" in policy
         # The entry, the chunk it imports, its styles and its font: from the manifest.
         for path, body in (
-            ("/assets/login-test.js", "sign in"),
+            ("/assets/start-test.js", "sign in"),
             ("/assets/shared-test.js", "shared"),
-            ("/assets/login-test.css", "#143f5b"),
+            ("/assets/start-test.css", "#143f5b"),
             ("/assets/font-test.ttf", "font"),
         ):
             response = client.get(path, follow_redirects=False)
             assert response.status_code == 200 and body in response.text
             assert response.headers["cache-control"].startswith("private")
+        # The game is imported dynamically, once signed in: its files stay private.
+        for path in ("/assets/game-test.js", "/assets/game-test.css"):
+            response = client.get(path, follow_redirects=False)
+            assert response.status_code == 303
+            assert response.headers["location"] == "/login"
+
+
+def test_game_loads_into_the_sign_in_page_under_the_same_policy(private_app):
+    with TestClient(private_app, base_url=ORIGIN) as client:
+        sign_in_policy = client.get("/login").headers["content-security-policy"]
+        sign_in(client)
+        game = client.get("/?player=left")
+        assert game.status_code == 200
+        # The game runs in the page the sign-in was served as, so the policy must
+        # fit both: the same one, whichever way the page was reached.
+        assert game.headers["content-security-policy"] == sign_in_policy
+        assert game.headers["x-frame-options"] == "DENY"
+        # The loading screen's inline styles are allowed by their exact hash only.
+        style = "#loader { background: #143f5b }"
+        digest = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
+        style_src = next(
+            rule for rule in sign_in_policy.split("; ") if rule.startswith("style-src ")
+        )
+        assert style_src == f"style-src 'self' 'sha256-{digest}'"
+        assert "unsafe-inline" not in style_src
+        for path in ("/assets/game-test.js", "/assets/game-test.css"):
+            assert client.get(path).status_code == 200
+
+
+def test_page_script_signs_in_without_leaving_the_page(private_app):
+    with TestClient(private_app, base_url=ORIGIN) as client:
+        answer = {"Origin": ORIGIN, "Accept": "application/json"}
+        rejected = client.post("/login", data={"code": "wrong"}, headers=answer)
+        assert rejected.status_code == 401
+        assert rejected.json() == {"error": "wrong"}
+        assert COOKIE not in client.cookies
+        cross = client.post(
+            "/login", data={"code": LEFT_CODE},
+            headers={**answer, "Origin": "https://elsewhere.example"},
+        )
+        assert cross.status_code == 403 and COOKIE not in client.cookies
+        response = client.post(
+            "/login", data={"code": RIGHT_CODE}, headers=answer, follow_redirects=False
+        )
+        assert response.status_code == 200
+        assert response.json() == {"home": "/?player=right"}
+        assert response.headers["cache-control"] == "private, no-store"
+        cookie = response.headers["set-cookie"]
+        assert "Secure" in cookie and "HttpOnly" in cookie and "SameSite=strict" in cookie
+        assert client.get("/?player=right", follow_redirects=False).status_code == 200
+        for _ in range(19):
+            client.post("/login", data={"code": "wrong"}, headers=answer)
+        limited = client.post("/login", data={"code": LEFT_CODE}, headers=answer)
+        assert limited.status_code == 429 and limited.headers["retry-after"] == "60"
+        assert "error" in limited.json()
 
 
 def test_sign_in_errors_fill_the_page(private_app):
@@ -125,7 +185,7 @@ def test_sign_in_errors_fill_the_page(private_app):
         assert '<p role="alert"></p>' in client.get("/login").text
 
 
-@pytest.mark.parametrize("missing", ["login.html", ".vite/manifest.json"])
+@pytest.mark.parametrize("missing", ["index.html", ".vite/manifest.json"])
 def test_private_server_needs_the_built_sign_in_page(tmp_path, monkeypatch, missing):
     monkeypatch.setenv("POSTCARD_REQUIRE_AUTH", "1")
     monkeypatch.setenv("POSTCARD_ACCESS_LEFT", LEFT_CODE)
@@ -366,7 +426,6 @@ def test_signed_in_browsers_cache_game_files_but_never_private_data(
 ):
     dist = tmp_path / "dist"
     shutil.copytree(DIST, dist)
-    (dist / "index.html").write_text("<script src='/assets/game-1a2b3c.js'></script>")
     (dist / "assets" / "game-1a2b3c.js").write_text("console.log('game')")
     (dist / "player.png").write_bytes(b"\x89PNG sprite")
     monkeypatch.setattr("server.app.ROOT", tmp_path)

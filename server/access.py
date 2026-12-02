@@ -1,11 +1,13 @@
 """Two private player passphrases, exchanged for signed HTTPS session cookies."""
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import html
 import json
 import os
+import re
 import time
 from collections import deque
 from pathlib import Path
@@ -25,18 +27,46 @@ ATTEMPTS_PER_CLIENT = 20
 ATTEMPTS_TOTAL = 300
 
 
-# Where the built sign-in page shows its error.
+# The sign-in and the game are one page, the built index.html: the game loads into it
+# once signed in, so the browser keeps the pointer as it was (see client/src/start.ts).
+# Where it shows the sign-in's error, and how it is marked to ask for the passphrase.
 ERROR_SLOT = "<!-- error -->"
-SECURITY_HEADERS = {
-    "Cache-Control": "no-store",
-    # no-referrer makes browsers send Origin: null for form POSTs,
-    # which would fail the login's same-origin check.
-    "Referrer-Policy": "same-origin",
-    "X-Frame-Options": "DENY",
-    # The page's script, styles and font are its own files; the favicon is inlined.
-    # The script sends the form itself (connect-src).
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-}
+LOADING_BODY = "<body data-loading>"
+SIGN_IN_BODY = "<body data-sign-in>"
+
+
+def page_headers(page: str) -> dict[str, str]:
+    """Security headers for the page. One policy for the sign-in and the game, as
+    a page keeps the policy it was served with even after the game loads into it."""
+    # The loading screen is styled inline, before any script runs: allow exactly that.
+    inline = " ".join(
+        f"'sha256-{base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()}'"
+        for style in re.findall(r"<style>(.*?)</style>", page, re.DOTALL)
+    )
+    policy = "; ".join(
+        [
+            "default-src 'none'",
+            "script-src 'self'",
+            f"style-src 'self' {inline}".rstrip(),
+            # Phaser measures the screen with a style attribute on iOS.
+            "style-src-attr 'unsafe-inline'",
+            # Inlined art and drawn cursors (data:), and photos being edited (blob:).
+            "img-src 'self' data: blob:",
+            "font-src 'self' data:",
+            # The sign-in, the photo API and the game's WebSocket.
+            "connect-src 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+            "base-uri 'none'",
+        ]
+    )
+    return {
+        # no-referrer makes browsers send Origin: null for form POSTs,
+        # which would fail the login's same-origin check.
+        "Referrer-Policy": "same-origin",
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": policy,
+    }
 
 
 class Access:
@@ -73,6 +103,7 @@ class Access:
             for side, code in codes.items()
         }
         self.page, self.public = sign_in_page(dist)
+        self.headers = {**page_headers(self.page), "Cache-Control": "no-store"}
 
     def issue(self, side: str) -> str:
         payload = f"{side}.{int(time.time()) + SESSION_SECONDS}"
@@ -127,6 +158,10 @@ class Access:
             return HTMLResponse(
                 "Method not allowed.", status_code=405, headers={"Allow": "GET, POST"}
             )
+        # The page's script sends the form and stays on the page; without scripts,
+        # the browser posts it and is answered with pages.
+        script = "application/json" in request.headers.get("accept", "")
+        reject = self.login_error if script else self.login_page
         try:
             same_origin = urlsplit(
                 request.headers.get("origin", "")
@@ -134,14 +169,14 @@ class Access:
         except ValueError:
             same_origin = False
         if not same_origin:
-            return self.login_page("Refresh this sign-in page and try again.", 403)
+            return reject("Refresh this sign-in page and try again.", 403)
         if (
             request.headers.get("content-type", "").split(";", 1)[0]
             != "application/x-www-form-urlencoded"
         ):
-            return self.login_page("Please use the sign-in form.", 415)
+            return reject("Please use the sign-in form.", 415)
         if not self.admit(request.client.host if request.client else ""):
-            response = self.login_page("Too many attempts. Please wait a minute.", 429)
+            response = reject("Too many attempts. Please wait a minute.", 429)
             response.headers["Retry-After"] = "60"
             return response
 
@@ -157,7 +192,7 @@ class Access:
             form = await asyncio.wait_for(read_form(), timeout=5)
             code = form.get("code", [""])[0]
         except (ValueError, UnicodeError, asyncio.TimeoutError):
-            return self.login_page("Please try signing in again.", 400)
+            return reject("Please try signing in again.", 400)
         candidate = hmac.digest(self.key, code.encode(), "sha256")
         matches = [
             side
@@ -165,9 +200,14 @@ class Access:
             if hmac.compare_digest(candidate, expected)
         ]
         if not matches:
-            return self.login_page("wrong", 401)
+            return reject("wrong", 401)
         side = matches[0]
-        response = RedirectResponse(f"/?player={side}", status_code=303)
+        home = f"/?player={side}"
+        response = (
+            JSONResponse({"home": home}, headers={"Cache-Control": "no-store"})
+            if script
+            else RedirectResponse(home, status_code=303)
+        )
         response.set_cookie(
             COOKIE,
             self.issue(side),
@@ -179,30 +219,38 @@ class Access:
         )
         return response
 
+    # Error messages are fixed server strings; submitted codes are never echoed.
     def login_page(self, error: str = "", status: int = 200):
-        # Error messages are fixed server strings; submitted codes are never echoed.
         return HTMLResponse(
             self.page.replace(ERROR_SLOT, html.escape(error)),
             status_code=status,
-            headers=SECURITY_HEADERS,
+            headers=self.headers,
+        )
+
+    def login_error(self, error: str, status: int):
+        return JSONResponse(
+            {"error": error}, status_code=status, headers={"Cache-Control": "no-store"}
         )
 
 
 def sign_in_page(dist: Path) -> tuple[str, frozenset[str]]:
-    """The built sign-in page, and the paths of the files it loads, which are served
-    before sign-in. Vite's manifest lists them: its script, the chunks that script
-    imports, their styles and the font."""
+    """The built page, marked to ask for the passphrase, and the paths of the files
+    the sign-in loads, which are served before sign-in. Vite's manifest lists them:
+    the page's script, the chunks it imports, their styles and the font. The game is
+    imported dynamically, once signed in, so its files are not among them."""
     try:
-        page = (dist / "login.html").read_text()
+        page = (dist / "index.html").read_text()
         manifest = json.loads((dist / ".vite/manifest.json").read_text())
     except FileNotFoundError as error:
         raise RuntimeError(
             f"The sign-in page is built with the client: run npm --prefix client run build ({error.filename} is missing)."
         ) from None
-    if ERROR_SLOT not in page:
-        raise RuntimeError(f"The built sign-in page has no {ERROR_SLOT} for its errors.")
+    for slot in (ERROR_SLOT, LOADING_BODY):
+        if page.count(slot) != 1:
+            raise RuntimeError(f"The built page needs one {slot} for signing in.")
+    page = page.replace(LOADING_BODY, SIGN_IN_BODY)
     files: set[str] = set()
-    pending = ["login.html"]
+    pending = ["index.html"]
     while pending:
         chunk = manifest[pending.pop()]
         files.add(chunk["file"])

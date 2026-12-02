@@ -13,7 +13,6 @@ import bushes from '../../assets/background/bg_Autumn/Layers/Bushes.png';
 import trees from '../../assets/background/bg_Autumn/Layers/Trees.png';
 import ground from '../../assets/background/bg_Autumn/Layers/Ground.png';
 import font from '../../assets/font.ttf';
-import favicon from '../../assets/favicon.png';
 
 // Every asset the game uses is imported, never fetched by a fixed path: the build
 // then holds only what is used, gives each file a content-hashed name that can be
@@ -24,7 +23,6 @@ export const stampArt: Record<Stamp, string> = { 1: stamp1, 2: stamp2, 3: stamp3
 export const cursorArt = { pointer: handPointer, hover: handHover, grab: handGrab };
 export const backgroundArt = { Sky: sky, Clouds: clouds, Bushes: bushes, Trees: trees, Ground: ground };
 export const fontUrl = font;
-export const faviconUrl = favicon;
 
 const decoded: HTMLImageElement[] = [];
 
