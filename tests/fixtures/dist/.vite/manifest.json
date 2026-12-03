@@ -14,6 +14,7 @@
     "src": "src/main.ts",
     "isDynamicEntry": true,
     "imports": ["_shared-test.js"],
-    "css": ["assets/game-test.css"]
+    "css": ["assets/game-test.css"],
+    "assets": ["assets/font-test.ttf", "assets/sprites-test.png"]
   }
 }

@@ -2,18 +2,19 @@
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import os
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from .access import SESSION_SIDE, Access, AccessMiddleware, page_headers
+from .access import SESSION_SIDE, Access, AccessMiddleware, game_preloads, page_headers
 from .game import QUIET, SIDES, Game, Peer
 from .image_routes import ImageService
 from .image_routes import router as image_router
@@ -21,6 +22,17 @@ from .images import ImageStorage, LocalImageStorage
 from .store import Store
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def game_page(dist: Path) -> str:
+    """The built page, as served once signed in: it starts the game's files downloading
+    with the page itself (see access.game_preloads)."""
+    page = (dist / "index.html").read_text()
+    try:
+        manifest = json.loads((dist / ".vite/manifest.json").read_text())
+    except FileNotFoundError:
+        return page
+    return page.replace("</head>", f"{game_preloads(manifest)}</head>", 1)
 
 
 class GameFiles(StaticFiles):
@@ -208,8 +220,13 @@ def create_app(
         }
 
         @app.get("/", include_in_schema=False)
-        def index():
-            return FileResponse(page, headers=headers)
+        def index(request: Request):
+            # Read on each visit, so a rebuilt client is served without a restart.
+            content = game_page(dist).encode()
+            etag = f'"{hashlib.sha256(content).hexdigest()[:32]}"'
+            if etag in request.headers.get("if-none-match", ""):
+                return Response(status_code=304, headers={**headers, "ETag": etag})
+            return HTMLResponse(content, headers={**headers, "ETag": etag})
 
         app.mount("/", GameFiles(directory=dist, html=True), name="game")
     else:

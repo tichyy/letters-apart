@@ -147,6 +147,33 @@ def test_game_loads_into_the_sign_in_page_under_the_same_policy(private_app):
             assert client.get(path).status_code == 200
 
 
+def test_signed_in_page_starts_the_games_files_with_itself(private_app):
+    with TestClient(private_app, base_url=ORIGIN) as client:
+        # Before sign-in, the page names none of the game's files.
+        assert "game-test" not in client.get("/login").text
+        sign_in(client)
+        game = client.get("/?player=left")
+        head = game.text.split("</head>", 1)[0]
+        # The game's script, styles (preloaded, not applied: a stylesheet would hold
+        # back the loading screen), font and sprites, in the head.
+        for link in (
+            '<link rel="modulepreload" crossorigin href="/assets/game-test.js">',
+            '<link rel="preload" as="style" crossorigin href="/assets/game-test.css">',
+            '<link rel="preload" as="font" type="font/ttf" crossorigin href="/assets/font-test.ttf">',
+            '<link rel="prefetch" href="/assets/sprites-test.png">',
+        ):
+            assert link in head
+        assert 'rel="stylesheet" href="/assets/game-test.css"' not in game.text
+        # The shared chunk the page's own script already loads is not named twice.
+        assert game.text.count("/assets/shared-test.js") == 1
+        # Unchanged, the page is answered from the browser's copy.
+        again = client.get(
+            "/?player=left", headers={"If-None-Match": game.headers["etag"]}
+        )
+        assert again.status_code == 304 and not again.content
+        assert again.headers["content-security-policy"] == game.headers["content-security-policy"]
+
+
 def test_page_script_signs_in_without_leaving_the_page(private_app):
     with TestClient(private_app, base_url=ORIGIN) as client:
         answer = {"Origin": ORIGIN, "Accept": "application/json"}
