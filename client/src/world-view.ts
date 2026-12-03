@@ -25,6 +25,7 @@ const dogRestFrameRate = 8 / 3;
 // The toy's art is centred at (6, 16) of its frame. Lying flat, its bottom row is
 // 2 art pixels below that: 4 world units at its scale of 2.
 const toyLift = 4;
+const toyOrigin = { x: 6 / 32, y: 16 / 32 };
 // The toy is too small to tuck into the grass like feet: there, it would vanish.
 // Lying on the ground, it is in front of the grass (8), under the soil (9). In the
 // air, over everything but speech bubbles, so it never vanishes behind a tree.
@@ -60,7 +61,7 @@ export class WorldView {
   private toy!: Phaser.GameObjects.Sprite;
   private toyPlayback = new StepPlayback<Toy>(['x', 'y']);
   // Where the toy was drawn last, and who held it: what a press is tested against.
-  private toyShown?: { x: number; y: number; holder: Side | null };
+  private toyShown?: { x: number; y: number; holder: Side | 'dog' | null };
   private grabbable = false;
   private dogX?: number;
   private partner = new PartnerPlayback();
@@ -147,7 +148,7 @@ export class WorldView {
       .setOrigin(0.5, 1).setScale(2).setDepth(5).setAlpha(0.35).play('dog-idle');
     // Hidden until the server says where it is.
     this.toy = this.scene.add.sprite(0, groundY, 'sprites', 'toy-2')
-      .setOrigin(6 / 32, 16 / 32).setScale(2).setDepth(toyDepth).setVisible(false);
+      .setOrigin(toyOrigin.x, toyOrigin.y).setScale(2).setDepth(toyDepth).setVisible(false);
 
     // Over the soil, the topmost layer (depth 9).
     this.bubbleCutout = this.scene.add.existing(new BubbleCutout(this.scene)).setDepth(10);
@@ -269,14 +270,24 @@ export class WorldView {
     const played = this.toyPlayback.advance(Math.min(delta, 100));
     const { x, y, frame, holder } = hand ?? played;
     this.toyShown = { x, y, holder };
+    if (holder === 'dog') {
+      // In its mouth, drawn with the dog wherever the dog is drawn: art made to sit
+      // over its frames, for each jump frame from 4 to 7, the last also on the ground.
+      const jump = /^dog-jump-(\d)$/.exec(String(this.dog.frame.name));
+      const held = jump && Number(jump[1]) >= 4 ? Number(jump[1]) - 3 : 4;
+      this.toy.setFrame(`toy-held-${held}`).setOrigin(0.5, 1)
+        .setPosition(this.dog.x, this.dog.y).setFlipX(this.dog.flipX)
+        .setDepth(this.dog.depth + 0.1).setVisible(true);
+      return;
+    }
     const zoom = this.scene.cameras.main.zoom;
-    this.toy.setFrame(`toy-${frame + 1}`)
+    this.toy.setFrame(`toy-${frame + 1}`).setOrigin(toyOrigin.x, toyOrigin.y).setFlipX(false)
       .setPosition(snapToGrid(x, zoom), snapToGrid(groundY - toyLift + y, zoom))
       .setDepth(y < 0 || holder ? toyFlyingDepth : toyDepth)
       .setVisible(true);
   }
 
-  get shownToy(): { x: number; y: number; holder: Side | null } | undefined {
+  get shownToy(): { x: number; y: number; holder: Side | 'dog' | null } | undefined {
     return this.toyShown;
   }
 
@@ -322,7 +333,7 @@ export class WorldView {
   /** `ownerX`: where its owner, the left player, is drawn. */
   private renderDog(ownerX: number, connected: boolean, delta: number): void {
     if (!this.dogPlayback.ready) return;
-    const { x, y, jumpFrame: frame, moving, sitting, flipX } = this.dogPlayback.advance(Math.min(delta, 100));
+    const { x, y, jumpFrame: frame, moving, sitting, flipX, fetching } = this.dogPlayback.advance(Math.min(delta, 100));
     let footOffset = 0;
     // The server says which part of a jump it is in: crouch, push off, rise, top,
     // fall, touch down, recover.
@@ -343,7 +354,7 @@ export class WorldView {
     const still = x === this.dogX;
     this.dogX = x;
     this.dog.setPosition(snapFollowerX(x, ownerX, zoom, still), snapToGrid(groundY + y + footOffset, zoom))
-      .setFlipX(flipX).setAlpha(connected ? 1 : 0.35);
+      .setFlipX(flipX).setAlpha(connected || fetching ? 1 : 0.35);
   }
 
   useMailbox(side: Side): void {

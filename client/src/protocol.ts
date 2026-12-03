@@ -50,6 +50,8 @@ export interface Dog {
   y: number;
   // The jump art to show, 1 to 7 (crouch to recover), or 0 when not jumping.
   jumpFrame: number;
+  // Playing fetch: shown at full strength even while its owner is away.
+  fetching: boolean;
   moving: boolean;
   sitting: boolean;
   flipX: boolean;
@@ -65,8 +67,8 @@ export interface Toy {
   // Spin frame, 0 to 7.
   frame: number;
   step: number;
-  // Who has it in hand, if anyone.
-  holder: Side | null;
+  // Who has it in hand (or mouth), if anyone.
+  holder: Side | 'dog' | null;
 }
 
 export interface WriteRequest {

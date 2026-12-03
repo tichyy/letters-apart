@@ -40,7 +40,7 @@ export class ToyHand {
   constructor(readonly side: Side) {}
 
   /** Can a press at `pointer` pick up the toy drawn at `toy`? From anywhere, if it's free. */
-  canGrab(pointer: ToyPoint, toy: ToyPoint & { holder: Side | null }, touch: boolean): boolean {
+  canGrab(pointer: ToyPoint, toy: ToyPoint & { holder: Side | 'dog' | null }, touch: boolean): boolean {
     if (this.state === 'holding' || (toy.holder && toy.holder !== this.side)) return false;
     const hit = touch ? handTouchHit : handMouseHit;
     return Math.hypot(pointer.x - toy.x, pointer.y - toy.y) <= hit;

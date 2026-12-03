@@ -15,7 +15,7 @@ from typing import Callable
 from fastapi import WebSocket
 
 from .chat import MAX_RAW_LENGTH, Chat, clean
-from .dog import Dog
+from .dog import Dog, Errand
 from .toy import Toy
 from .images import IMAGE_ID
 from .store import Store, session_owner
@@ -298,6 +298,7 @@ class Game:
                 owner.facing if owner.moving else 0,
                 DOG_OWNER in self.peers,
                 1 / WORLD["tickRate"],
+                Errand(self.toy, self.position, DOG_OWNER),
             )
 
     async def run(self) -> None:
@@ -350,6 +351,10 @@ class Game:
             and loop.time() - self.last_tick < HEALTHY_WITHIN
         )
 
+    def position(self, side: str) -> float | None:
+        """Where a connected player is; None while they are away."""
+        return self.players[side].x if side in self.peers else None
+
     def grab(self, side: str, message: dict, _token: str | None) -> dict:
         """Take the toy, from anywhere, unless the other player has it in hand."""
         toy = self.toy
@@ -372,6 +377,7 @@ class Game:
         if speed > WORLD["maxThrow"]:
             vx, vy = vx * WORLD["maxThrow"] / speed, vy * WORLD["maxThrow"] / speed
         self.toy.throw(x, y, vx, vy)
+        self.dog.fetch(side)
         return None
 
     def nearby(self, side: str, x: float) -> bool:

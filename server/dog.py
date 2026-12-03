@@ -1,7 +1,15 @@
-"""The left player's dog, simulated once here so both players see the same dog."""
+"""The left player's dog, simulated once here so both players see the same dog.
+
+It follows its owner, and plays fetch with whoever throws its toy: it runs to the toy,
+picks it up once it is on the ground, brings it to the thrower, drops it at their
+feet and sits waiting for the next throw.
+"""
 
 from dataclasses import dataclass, field
 from random import Random
+from typing import Callable
+
+from .toy import DOG, Toy
 
 FOLLOW_DISTANCE = 52
 RESUME_DISTANCE = 72
@@ -27,6 +35,30 @@ PUSH = 0.05
 # Rising faster than this share of its launch speed it is still climbing (frame 3);
 # slower, it is at the top of the arc (frame 4); then it comes down (frame 5).
 APEX = 0.35
+# Fetching, it runs this much faster than players, after its usual hesitation.
+FETCH_SPEED = 1.3
+# Its mouth, where it carries the toy: ahead of its middle, and the toy's height there
+# (toy coordinates: 0 lying on the ground, negative up).
+MOUTH = 21
+MOUTH_HEIGHT = -9
+# The toy on the ground this close to its mouth can be picked up.
+PICKUP = 6
+# It brings the toy this close to the player, from whichever side it comes, so the
+# toy drops at their feet; then it waits this long for another throw.
+DROP_DISTANCE = 40
+WAIT = 20.0
+
+FOLLOW, CHASE, RETURN, WAIT_MODE = "follow", "chase", "return", "wait"
+
+
+@dataclass
+class Errand:
+    """What the dog needs to know to play fetch."""
+
+    toy: Toy
+    # Where a player is, if they are connected; None if they are away.
+    position: Callable[[str], float | None]
+    owner: str
 
 
 @dataclass
@@ -57,6 +89,11 @@ class Dog:
     # Seconds until a greeting jump, once the owner is back.
     greet_in: float | None = None
     was_connected: bool = False
+    # Fetch: what it is doing, for whom, and its timers.
+    mode: str = FOLLOW
+    fetching_for: str | None = None
+    chase_in: float = 0
+    wait_left: float = 0
 
     def __post_init__(self) -> None:
         self.hop_in = self.random.uniform(*HOP_EVERY)
@@ -93,20 +130,70 @@ class Dog:
             return 6 if self.landing_ticks > self.world["landingTicks"] / 2 else 7
         return 0
 
+    @property
+    def fetching(self) -> bool:
+        return self.mode != FOLLOW
+
+    def fetch(self, thrower: str) -> None:
+        """The toy was just thrown (or dropped) by `thrower`: go and get it."""
+        self.mode = CHASE
+        self.fetching_for = thrower
+        self.chase_in = REACTION_DELAY
+        self.sitting = False
+        self.crouch = 0
+
     def update(
-        self, owner_x: float, direction: int, connected: bool, seconds: float
+        self,
+        owner_x: float,
+        direction: int,
+        connected: bool,
+        seconds: float,
+        errand: Errand | None = None,
     ) -> None:
         """Advance by `seconds`. `direction`: where the owner is walking, 0 when still."""
         self.steps += 1
         dt = max(0.0, min(seconds, 0.05))
+        self.was_connected, was_connected = connected, self.was_connected
+        if self.fetching and errand:
+            look_x = self.run_errand(errand, dt)
+        else:
+            look_x = self.follow(owner_x, direction, connected, was_connected, dt)
+
+        if self.crouch > 0:
+            self.crouch = max(0.0, self.crouch - dt)
+            if self.crouch == 0:
+                self.vy = -self.launch
+        self.landing_ticks = max(0, self.landing_ticks - dt * self.world["tickRate"])
+        if self.y < 0 or self.vy < 0:
+            rising = self.vy < 0
+            self.vy += self.world["gravity"] * (RISE_GRAVITY if rising else FALL_GRAVITY) * dt
+            self.y = min(0, self.y + self.vy * dt)
+            if self.y == 0:
+                self.vy = 0
+                self.landing_ticks = self.world["landingTicks"]
+
+        if self.fetching and self.moving:
+            # Running to or from the toy, it faces where it runs.
+            self.flip_x = self.velocity < 0
+            self.turn_reaction = 0
+            return
+        look_left = look_x < self.x
+        self.turn_reaction = self.turn_reaction + dt if look_left != self.flip_x else 0
+        if self.turn_reaction >= REACTION_DELAY:
+            self.flip_x = look_left
+            self.turn_reaction = 0
+
+    def follow(
+        self, owner_x: float, direction: int, connected: bool, was_connected: bool, dt: float
+    ) -> float:
+        """Keep behind its owner; returns where it looks."""
         gap = owner_x - self.x
         if direction:
             self.direction = direction
         behind = gap * self.direction
 
-        if connected and not self.was_connected and self.steps > 1:
+        if connected and not was_connected and self.steps > 1:
             self.greet_in = REACTION_DELAY
-        self.was_connected = connected
         if not connected or (direction and gap * direction <= 0):
             self.waiting = connected
             self.following = False
@@ -153,27 +240,114 @@ class Dog:
             if self.hop_in <= 0 and grounded:
                 self.jump(HOP_HEIGHT, PUSH)
                 self.hop_in = self.random.uniform(*HOP_EVERY)
-        if self.crouch > 0:
-            self.crouch = max(0.0, self.crouch - dt)
-            if self.crouch == 0:
-                self.vy = -self.launch
-        self.landing_ticks = max(0, self.landing_ticks - dt * self.world["tickRate"])
-        if self.y < 0 or self.vy < 0:
-            rising = self.vy < 0
-            self.vy += self.world["gravity"] * (RISE_GRAVITY if rising else FALL_GRAVITY) * dt
-            self.y = min(0, self.y + self.vy * dt)
-            if self.y == 0:
-                self.vy = 0
-                self.landing_ticks = self.world["landingTicks"]
-
         self.moving = running
         self.sit_reaction = self.sit_reaction + dt if self.waiting else 0
         self.sitting = self.waiting and self.sit_reaction >= REACTION_DELAY
-        look_left = owner_x < self.x
-        self.turn_reaction = self.turn_reaction + dt if look_left != self.flip_x else 0
-        if self.turn_reaction >= REACTION_DELAY:
-            self.flip_x = look_left
-            self.turn_reaction = 0
+        return owner_x
+
+    def run_errand(self, errand: Errand, dt: float) -> float:
+        """Chase, bring back, or wait with the toy; returns where it looks."""
+        toy = errand.toy
+        if self.mode == CHASE:
+            if toy.holder not in (None, DOG):
+                # Snatched back before it got there: never mind.
+                self.stop_fetching()
+                return self.x
+            side = 1 if toy.x >= self.x else -1
+            if self.chase_in > 0:
+                self.chase_in -= dt
+                self.halt()
+                return toy.x
+            self.run_to(toy.x - side * MOUTH, dt)
+            mouth = self.x + side * MOUTH
+            if toy.y == 0 and abs(mouth - toy.x) <= PICKUP:
+                toy.holder = DOG
+                toy.vx = toy.vy = 0
+                self.mode = RETURN
+                self.carry(toy)
+            return toy.x
+        if self.mode == RETURN:
+            # To the thrower; if they left, to its owner; if everyone left, it drops it.
+            target = next(
+                (
+                    (side, x)
+                    for side in (self.fetching_for, errand.owner)
+                    if side and (x := errand.position(side)) is not None
+                ),
+                None,
+            )
+            if target is None:
+                self.drop(toy)
+                self.stop_fetching()
+                return self.x
+            self.fetching_for, player_x = target
+            stop_at = player_x + (DROP_DISTANCE if self.x >= player_x else -DROP_DISTANCE)
+            arrived = self.run_to(stop_at, dt)
+            self.carry(toy)
+            if arrived:
+                self.drop(toy)
+                self.mode = WAIT_MODE
+                self.wait_left = WAIT
+                self.sit_reaction = 0
+            return player_x
+        # Waiting by the dropped toy, for as long as nobody picks it up.
+        self.halt()
+        if toy.holder is None:
+            self.wait_left -= dt
+        self.sit_reaction += dt
+        self.sitting = self.sit_reaction >= REACTION_DELAY
+        if self.wait_left <= 0:
+            self.stop_fetching()
+            return self.x
+        player_x = errand.position(self.fetching_for) if self.fetching_for else None
+        return toy.x if toy.holder else (player_x if player_x is not None else toy.x)
+
+    def run_to(self, x: float, dt: float) -> bool:
+        """Run at fetching speed towards x, slowing to stop there. True once there."""
+        x = self.clamp(x)
+        remaining = abs(x - self.x)
+        if remaining <= 0.5:
+            self.halt()
+            return True
+        side = 1 if x > self.x else -1
+        top = self.world["speed"] * FETCH_SPEED
+        desired = side * min(top, (2 * ACCELERATION * remaining) ** 0.5)
+        change = ACCELERATION * dt
+        self.velocity += max(-change, min(change, desired - self.velocity))
+        step = self.velocity * dt
+        # Never past the spot: heading for it, it stops there. (Still moving away, say
+        # just after turning back with the toy, it slows and turns round first.)
+        if (side > 0 and self.x + step >= x) or (side < 0 and self.x + step <= x):
+            self.x = x
+            self.velocity = 0
+            self.moving = False
+            return True
+        self.x = self.clamp(self.x + step)
+        self.moving = abs(self.velocity) > 1
+        self.sitting = False
+        return False
+
+    def halt(self) -> None:
+        self.velocity = 0
+        self.moving = False
+
+    def carry(self, toy: Toy) -> None:
+        facing = -1 if self.flip_x else 1
+        toy.x = self.x + facing * MOUTH
+        toy.y = min(0.0, self.y + MOUTH_HEIGHT)
+
+    def drop(self, toy: Toy) -> None:
+        """Let the toy fall from its mouth."""
+        if toy.holder == DOG:
+            toy.release()
+
+    def stop_fetching(self) -> None:
+        self.mode = FOLLOW
+        self.fetching_for = None
+        self.waiting = self.following = self.sitting = False
+        self.reaction = self.sit_reaction = 0
+        self.velocity = 0
+        self.moving = False
 
     def snapshot(self) -> dict:
         return {
@@ -183,6 +357,7 @@ class Dog:
             "moving": self.moving,
             "sitting": self.sitting,
             "flipX": self.flip_x,
+            "fetching": self.fetching,
             "step": self.steps,
         }
 

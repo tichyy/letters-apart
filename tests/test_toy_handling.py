@@ -90,9 +90,12 @@ def test_a_throw_flies_capped_to_the_maximum_speed(game):
 def test_a_still_release_drops_the_toy_straight_down(game):
     grab(game, "left")
     game.handle("left", {"type": "throw", "x": START - 10, "y": -40, "vx": 0, "vy": 0})
-    for _ in range(120):
+    landed = False
+    while game.toy.holder is None:  # Until the dog fetches it.
         game.step(DT)
-    assert game.toy.resting and game.toy.x == START - 10
+        assert game.toy.x == START - 10 or game.toy.holder == "dog"
+        landed = landed or game.toy.y == 0
+    assert landed
 
 
 def test_only_the_holder_can_throw(game):
@@ -151,8 +154,12 @@ def test_disconnecting_drops_it_every_time_however_often_it_happens(game):
         game.stop("left")
         assert game.toy.holder is None, attempt
         assert grab(game, "right")["ok"], attempt  # Free for the other player at once.
-        game.handle("right", {"type": "throw", "x": START, "y": -10, "vx": 0, "vy": 0})
+        # Let go by leaving too, which (unlike a throw) sends no dog after it.
+        del game.peers["right"]
+        game.stop("right")
+        assert game.toy.holder is None, attempt
         game.peers["left"] = SimpleNamespace(send=lambda message: None)
+        game.peers["right"] = SimpleNamespace(send=lambda message: None)
         for _ in range(30):
             game.step(DT)
     assert game.toy.holder is None

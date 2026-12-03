@@ -23,6 +23,8 @@ MIN_SPIN = 8
 HELD_FRAME = 3
 # A holder silent this many seconds has lost it: it drops where it is.
 HELD_SILENCE = 10
+# The holder while the dog has it in its mouth.
+DOG = "dog"
 
 
 @dataclass
@@ -76,6 +78,9 @@ class Toy:
 
     def update(self, seconds: float) -> None:
         self.steps += 1
+        if self.holder == DOG:
+            # The dog moves it; and the dog never goes quiet.
+            return
         if self.holder is not None:
             self.silent += 1
             if self.silent > HELD_SILENCE * self.world["tickRate"]:

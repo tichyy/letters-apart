@@ -28,6 +28,10 @@ def sources() -> dict[str, Path]:
             frames[f"dog-{action}-{frame}"] = ASSETS / f"dog/dog_{action}_{frame}.png"
     for frame in range(1, 9):
         frames[f"toy-{frame}"] = ASSETS / f"dog/toy{frame}.png"
+    # In the dog's mouth: one for each jump frame from 4 to 7, the last also for
+    # standing and running.
+    for frame in range(1, 5):
+        frames[f"toy-held-{frame}"] = ASSETS / f"dog/toy_held{frame}.png"
     for side, letter in (("left", "A"), ("right", "B")):
         frames[f"house-{side}"] = ASSETS / f"buildings/house{letter}.png"
         for backpack in (False, True):

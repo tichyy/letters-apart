@@ -2139,13 +2139,93 @@
     "y": 0
    },
    "trimmed": false
+  },
+  "toy-held-1": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 793
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-held-2": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 33,
+    "y": 793
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-held-3": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 66,
+    "y": 793
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-held-4": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 99,
+    "y": 793
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
   }
  },
  "meta": {
   "image": "sprites.png",
   "scale": "1",
   "size": {
-   "h": 792,
+   "h": 825,
    "w": 509
   }
  }
