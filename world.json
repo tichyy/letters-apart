@@ -1,8 +1,8 @@
 {
   "width": 3360,
   "viewWidth": 960,
-  "minX": 48,
-  "maxX": 3312,
+  "minX": 18,
+  "maxX": 3342,
   "speed": 140,
   "jumpSpeed": 440,
   "jumpBoost": 0.05,
@@ -11,7 +11,7 @@
   "gravity": 1100,
   "tickRate": 60,
   "radius": 44,
-  "maxThrow": 900,
+  "maxThrow": 700,
   "desks": { "left": 112, "right": 3248 },
   "mailboxes": { "left": 216, "right": 3144 }
 }

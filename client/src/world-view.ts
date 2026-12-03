@@ -271,11 +271,14 @@ export class WorldView {
     const { x, y, frame, holder } = hand ?? played;
     this.toyShown = { x, y, holder };
     if (holder === 'dog') {
-      // In its mouth, drawn with the dog wherever the dog is drawn: art made to sit
-      // over its frames, for each jump frame from 4 to 7, the last also on the ground.
-      const jump = /^dog-jump-(\d)$/.exec(String(this.dog.frame.name));
-      const held = jump && Number(jump[1]) >= 4 ? Number(jump[1]) - 3 : 4;
-      this.toy.setFrame(`toy-held-${held}`).setOrigin(0.5, 1)
+      // In its mouth, drawn with the dog wherever the dog is drawn, from art made to
+      // sit over its current frame: each run frame, jump frames 4 to 7 (the last of
+      // those also standing).
+      const [, action, number] = /^dog-(\w+)-(\d)$/.exec(String(this.dog.frame.name)) ?? [];
+      const held = action === 'run' ? `toy-held-running-${number}`
+        : action === 'jump' && Number(number) >= 4 ? `toy-held-${Number(number) - 3}`
+        : 'toy-held-4';
+      this.toy.setFrame(held).setOrigin(0.5, 1)
         .setPosition(this.dog.x, this.dog.y).setFlipX(this.dog.flipX)
         .setDepth(this.dog.depth + 0.1).setVisible(true);
       return;
@@ -333,7 +336,7 @@ export class WorldView {
   /** `ownerX`: where its owner, the left player, is drawn. */
   private renderDog(ownerX: number, connected: boolean, delta: number): void {
     if (!this.dogPlayback.ready) return;
-    const { x, y, jumpFrame: frame, moving, sitting, flipX, fetching } = this.dogPlayback.advance(Math.min(delta, 100));
+    const { x, y, jumpFrame: frame, moving, sitting, flipX, fetching, pace } = this.dogPlayback.advance(Math.min(delta, 100));
     let footOffset = 0;
     // The server says which part of a jump it is in: crouch, push off, rise, top,
     // fall, touch down, recover.
@@ -347,6 +350,8 @@ export class WorldView {
     } else {
       this.dog.play(moving ? 'dog-run' : 'dog-idle', true);
     }
+    // Its run cycle is drawn for a player's pace: running faster, it strides faster.
+    this.dog.anims.timeScale = moving ? Math.max(1, pace) : 1;
     const zoom = this.scene.cameras.main.zoom;
     // Following: use the owner's rendered pixel grid, or a steady gap would alternate
     // by one screen pixel. Still (e.g. sitting): use its own position, or the owner

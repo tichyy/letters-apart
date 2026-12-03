@@ -52,6 +52,8 @@ export interface Dog {
   jumpFrame: number;
   // Playing fetch: shown at full strength even while its owner is away.
   fetching: boolean;
+  // Its speed against a player's: its stride quickens with it.
+  pace: number;
   moving: boolean;
   sitting: boolean;
   flipX: boolean;

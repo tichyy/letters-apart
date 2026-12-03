@@ -35,8 +35,13 @@ PUSH = 0.05
 # Rising faster than this share of its launch speed it is still climbing (frame 3);
 # slower, it is at the top of the arc (frame 4); then it comes down (frame 5).
 APEX = 0.35
-# Fetching, it runs this much faster than players, after its usual hesitation.
-FETCH_SPEED = 1.3
+# Fetching, it runs this much faster than players, after its usual hesitation: off
+# the mark in a burst, and braking hard (to stop, or to turn back with the toy).
+FETCH_SPEED = 1.5
+FETCH_ACCELERATION = 1200
+FETCH_BRAKING = 1600
+# Looking ahead this many steps at most for where a toy in the air will come down.
+LANDING_LOOKAHEAD = 240
 # Its mouth, where it carries the toy: ahead of its middle, and the toy's height there
 # (toy coordinates: 0 lying on the ground, negative up).
 MOUTH = 21
@@ -103,7 +108,9 @@ class Dog:
         cls, world: dict, owner_x: float, direction: int, random: Random | None = None
     ) -> "Dog":
         direction = direction or 1
-        dog = cls(world, 0, direction, flip_x=direction == -1, random=random or Random())
+        dog = cls(
+            world, 0, direction, flip_x=direction == -1, random=random or Random()
+        )
         dog.x = dog.clamp(owner_x - direction * FOLLOW_DISTANCE)
         return dog
 
@@ -166,7 +173,9 @@ class Dog:
         self.landing_ticks = max(0, self.landing_ticks - dt * self.world["tickRate"])
         if self.y < 0 or self.vy < 0:
             rising = self.vy < 0
-            self.vy += self.world["gravity"] * (RISE_GRAVITY if rising else FALL_GRAVITY) * dt
+            self.vy += (
+                self.world["gravity"] * (RISE_GRAVITY if rising else FALL_GRAVITY) * dt
+            )
             self.y = min(0, self.y + self.vy * dt)
             if self.y == 0:
                 self.vy = 0
@@ -184,7 +193,12 @@ class Dog:
             self.turn_reaction = 0
 
     def follow(
-        self, owner_x: float, direction: int, connected: bool, was_connected: bool, dt: float
+        self,
+        owner_x: float,
+        direction: int,
+        connected: bool,
+        was_connected: bool,
+        dt: float,
     ) -> float:
         """Keep behind its owner; returns where it looks."""
         gap = owner_x - self.x
@@ -253,14 +267,23 @@ class Dog:
                 # Snatched back before it got there: never mind.
                 self.stop_fetching()
                 return self.x
-            side = 1 if toy.x >= self.x else -1
             if self.chase_in > 0:
                 self.chase_in -= dt
-                self.halt()
+                self.coast(dt)
                 return toy.x
-            self.run_to(toy.x - side * MOUTH, dt)
+            if toy.y < 0 or toy.vy < 0:
+                # In the air: run to where it will come down, and wait there for it.
+                landing = landing_x(toy)
+                side = 1 if landing >= self.x else -1
+                self.run_to(landing - side * MOUTH, dt)
+                return landing
+            # On the ground: run at it flat out and scoop it up on the way past.
+            side = 1 if toy.x >= self.x else -1
+            mouth_before = self.x + side * MOUTH
+            self.run_through(side, dt)
             mouth = self.x + side * MOUTH
-            if toy.y == 0 and abs(mouth - toy.x) <= PICKUP:
+            low, high = sorted((mouth_before, mouth))
+            if low - PICKUP <= toy.x <= high + PICKUP:
                 toy.holder = DOG
                 toy.vx = toy.vy = 0
                 self.mode = RETURN
@@ -281,7 +304,9 @@ class Dog:
                 self.stop_fetching()
                 return self.x
             self.fetching_for, player_x = target
-            stop_at = player_x + (DROP_DISTANCE if self.x >= player_x else -DROP_DISTANCE)
+            stop_at = player_x + (
+                DROP_DISTANCE if self.x >= player_x else -DROP_DISTANCE
+            )
             arrived = self.run_to(stop_at, dt)
             self.carry(toy)
             if arrived:
@@ -303,17 +328,15 @@ class Dog:
         return toy.x if toy.holder else (player_x if player_x is not None else toy.x)
 
     def run_to(self, x: float, dt: float) -> bool:
-        """Run at fetching speed towards x, slowing to stop there. True once there."""
+        """Run at fetching speed towards x, braking to stop there. True once there."""
         x = self.clamp(x)
         remaining = abs(x - self.x)
-        if remaining <= 0.5:
+        if remaining <= 0.5 and abs(self.velocity) <= 1:
             self.halt()
             return True
         side = 1 if x > self.x else -1
         top = self.world["speed"] * FETCH_SPEED
-        desired = side * min(top, (2 * ACCELERATION * remaining) ** 0.5)
-        change = ACCELERATION * dt
-        self.velocity += max(-change, min(change, desired - self.velocity))
+        self.speed_towards(side * min(top, (2 * FETCH_BRAKING * remaining) ** 0.5), dt)
         step = self.velocity * dt
         # Never past the spot: heading for it, it stops there. (Still moving away, say
         # just after turning back with the toy, it slows and turns round first.)
@@ -326,6 +349,25 @@ class Dog:
         self.moving = abs(self.velocity) > 1
         self.sitting = False
         return False
+
+    def run_through(self, side: int, dt: float) -> None:
+        """Run flat out one way, not stopping."""
+        self.speed_towards(side * self.world["speed"] * FETCH_SPEED, dt)
+        self.x = self.clamp(self.x + self.velocity * dt)
+        self.moving = abs(self.velocity) > 1
+        self.sitting = False
+
+    def coast(self, dt: float) -> None:
+        """Brake to a stop from wherever it was going."""
+        self.speed_towards(0, dt)
+        self.x = self.clamp(self.x + self.velocity * dt)
+        self.moving = abs(self.velocity) > 1
+
+    def speed_towards(self, desired: float, dt: float) -> None:
+        # Speeding up the way it is going is a burst; slowing or turning is braking.
+        speeding_up = desired * self.velocity >= 0 and abs(desired) > abs(self.velocity)
+        change = (FETCH_ACCELERATION if speeding_up else FETCH_BRAKING) * dt
+        self.velocity += max(-change, min(change, desired - self.velocity))
 
     def halt(self) -> None:
         self.velocity = 0
@@ -358,8 +400,20 @@ class Dog:
             "sitting": self.sitting,
             "flipX": self.flip_x,
             "fetching": self.fetching,
+            # How fast it runs, against a player's speed: its stride quickens with it.
+            "pace": abs(self.velocity) / self.world["speed"],
             "step": self.steps,
         }
 
     def clamp(self, x: float) -> float:
         return max(EDGE, min(self.world["width"] - EDGE, x))
+
+
+def landing_x(toy: Toy) -> float:
+    """Where a toy in the air first comes down."""
+    ahead = Toy(toy.world, toy.x, y=toy.y, vx=toy.vx, vy=toy.vy, spin=toy.spin)
+    for _ in range(LANDING_LOOKAHEAD):
+        ahead.update(1 / toy.world["tickRate"])
+        if ahead.y == 0:
+            break
+    return ahead.x

@@ -41,15 +41,15 @@ test('held, the toy follows the pointer anywhere in the world, above the ground'
   assert.equal(hand.drawn().holder, 'left');
 });
 
-test('a throw takes the speed of the last 100 ms of the hand, capped', () => {
+test('a throw takes three quarters of the speed of the last 100 ms of the hand, capped', () => {
   const hand = new ToyHand('left');
   hand.grab(toyAt(1000, -30), 0);
   // Still for a while, then a quick flick right and up over 100 ms.
   for (let t = 0; t <= 500; t += step) hand.move({ x: 990, y: -30 }, t);
   for (let i = 1; i <= 6; i++) hand.move({ x: 990 + i * 5, y: -30 - i * 3 }, 500 + i * step);
   const toss = hand.release(500 + 6 * step);
-  assert.ok(Math.abs(toss.vx - 300) < 1, `vx ${toss.vx}`);
-  assert.ok(Math.abs(toss.vy + 180) < 1, `vy ${toss.vy}`);
+  assert.ok(Math.abs(toss.vx - 225) < 1, `vx ${toss.vx}`);
+  assert.ok(Math.abs(toss.vy + 135) < 1, `vy ${toss.vy}`);
 
   const fast = new ToyHand('left');
   fast.grab(toyAt(1000, -30), 0);
@@ -153,7 +153,7 @@ test('a flick down into the ground still throws at the speed of the hand', () =>
   for (let i = 1; i <= 6; i++) hand.move({ x: 1000 + i * 10, y: -10 + i * 10 }, i * step);
   const toss = hand.release(6 * step);
   assert.equal(toss.y, 0);
-  assert.ok(toss.vx > 500 && toss.vy > 500, `${toss.vx}, ${toss.vy}`);
+  assert.ok(toss.vx > 400 && toss.vy > 400, `${toss.vx}, ${toss.vy}`);
 });
 
 test('after a throw, the server still showing it in our hand does not cut the flight short', () => {

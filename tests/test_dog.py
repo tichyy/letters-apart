@@ -136,7 +136,7 @@ def test_snapshot_counts_steps_for_playback():
         update(dog, 300, 0)
     assert dog.snapshot()["step"] == 3
     assert set(dog.snapshot()) == {
-        "x", "y", "jumpFrame", "moving", "sitting", "flipX", "fetching", "step"
+        "x", "y", "jumpFrame", "moving", "sitting", "flipX", "fetching", "pace", "step"
     }
 
 

@@ -208,3 +208,33 @@ def test_endless_snatching_never_leaves_it_stuck(game):
     # Left alone, the last throw is fetched and brought back as usual.
     run_until(game, lambda: game.dog.mode == "wait")
     run_until(game, lambda: not game.dog.fetching)
+
+
+def test_heads_for_where_a_toy_in_the_air_will_come_down(game):
+    from server.dog import landing_x
+
+    throw(game, "left", 420, y=-60, vx=100, vy=-700)
+    landing = landing_x(game.toy)
+    # High and slow: it gets there first and waits underneath, mouth at the spot.
+    run_until(game, lambda: game.toy.y == 0 or not game.dog.moving and game.dog.x > 420)
+    assert game.toy.y < 0
+    assert abs(game.dog.x + MOUTH - landing) < 2
+
+
+def test_scoops_up_a_toy_on_the_ground_without_stopping(game):
+    throw(game, "left", 700, y=-5)
+    run_until(game, lambda: game.toy.y == 0)
+    run_until(game, lambda: game.toy.holder == "dog")
+    assert abs(game.dog.velocity) > WORLD["speed"]
+
+
+def test_a_throw_while_it_runs_brakes_it_rather_than_freezing_it(game):
+    left = game.players["left"]
+    for _ in range(90):
+        game.receive_inputs("left", {"inputs": [{"seq": left.received + 1, "direction": 1}]}, None)
+        game.step(DT)
+    assert game.dog.moving
+    throw(game, "left", left.x - 200, vx=-300)
+    before = game.dog.x
+    game.step(DT)
+    assert game.dog.x > before  # Still carried forward a little, slowing.

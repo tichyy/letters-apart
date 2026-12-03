@@ -10,8 +10,10 @@ export interface Throw { x: number; y: number; vx: number; vy: number }
 // How close to the toy a press must land, in world units: a fingertip is broader.
 const handMouseHit = 10;
 const handTouchHit = 22;
-// A throw takes its speed from this much of the hand's last movement.
+// A throw takes its speed from this much of the hand's last movement, and goes at
+// this share of it: thrown at full hand speed, it flew off too fast to follow.
 const handThrowWindowMs = 100;
+const handThrowScale = 0.75;
 // Holds go out at most this often, and at least this often while the hand is still,
 // so the server knows it hasn't been dropped.
 const handSendEveryMs = 1000 / 30;
@@ -91,8 +93,8 @@ export class ToyHand {
     const to = this.samples.at(-1)!;
     const elapsed = now - from.t;
     if (!still && elapsed >= handStepMs) {
-      vx = (to.x - from.x) / elapsed * 1000;
-      vy = (to.y - from.y) / elapsed * 1000;
+      vx = (to.x - from.x) / elapsed * 1000 * handThrowScale;
+      vy = (to.y - from.y) / elapsed * 1000 * handThrowScale;
       const speed = Math.hypot(vx, vy);
       if (speed > world.maxThrow) {
         vx *= world.maxThrow / speed;

@@ -53,12 +53,13 @@ def test_a_throw_flies_in_an_arc_bounces_lower_each_time_and_settles_flat():
 
 
 def test_the_longest_throw_lands_within_a_screen():
-    toy = Toy(WORLD, 1000, y=-40, vx=900 * 0.7071, vy=-900 * 0.7071)
+    throw = WORLD["maxThrow"] * 0.7071
+    toy = Toy(WORLD, 1000, y=-40, vx=throw, vy=-throw)
     toy.update(DT)
     while toy.y < 0:
         toy.update(DT)
     touchdown = toy.x - 1000
-    assert 650 < touchdown < 850
+    assert 350 < touchdown < 550
     until_resting(toy)
     assert toy.x - 1000 < WORLD["viewWidth"]
 
