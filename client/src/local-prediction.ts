@@ -113,9 +113,15 @@ export class LocalPrediction {
   }
 
   /** Send an action the server must apply after every input predicted so far. */
-  sendAfterInputs(type: 'interact' | 'gallery' | 'stop'): void {
+  sendAfterInputs(type: 'interact' | 'gallery' | 'stop' | 'grab'): void {
     this.flush();
     this.sender.send({ type, after: this.seq });
+  }
+
+  /** Throw the toy from where this player stands after every input predicted so far. */
+  sendThrow(toss: { x: number; y: number; vx: number; vy: number }): void {
+    this.flush();
+    this.sender.send({ type: 'throw', after: this.seq, ...toss });
   }
 
   /** Stand still where the last predicted step left us. */

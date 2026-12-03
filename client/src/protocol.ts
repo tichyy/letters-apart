@@ -65,6 +65,8 @@ export interface Toy {
   // Spin frame, 0 to 7.
   frame: number;
   step: number;
+  // Who has it in hand, if anyone.
+  holder: Side | null;
 }
 
 export interface WriteRequest {
@@ -91,7 +93,11 @@ export interface ChatLine {
 export type ClientMessage =
   | { type: 'input'; inputs: Input[] }
   // `after`: the last input sent before it, so the server acts where the player stood.
-  | { type: 'interact' | 'gallery' | 'stop'; after: number }
+  | { type: 'interact' | 'gallery' | 'stop' | 'grab'; after: number }
+  // Letting go of the toy, where it is, at the hand's speed (vx, vy: units a second).
+  | { type: 'throw'; after: number; x: number; y: number; vx: number; vy: number }
+  // Where the held toy is now. Not sequenced: the server allows for the difference.
+  | { type: 'hold'; x: number; y: number }
   // Turning a page of the gallery that is already open.
   | { type: 'gallery'; page: number }
   | { type: 'delete'; id: number; page: number }
@@ -112,6 +118,8 @@ export type Message =
   | { type: 'mailbox'; postcards: Postcard[] }
   | { type: 'gallery'; postcards: Postcard[]; page: number; hasMore: boolean }
   | { type: 'mailbox_used'; side: Side }
+  // The answer to a grab: whether the toy is ours.
+  | { type: 'grabbed'; ok: boolean }
   | { type: 'delivered'; sender: Side; recipient: Side }
   | { type: 'error'; message: string; requestId?: string }
   | { type: 'occupied' }

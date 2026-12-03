@@ -25,8 +25,7 @@ const dogRestFrameRate = 8 / 3;
 // The dog's jump frames are picked from where it is in its arc.
 const dogJumpSpeed = world.jumpSpeed * 0.85;
 // The toy's art is centred at (6, 16) of its frame. Lying flat, its bottom row is
-// 2 art pixels below that: 4 world units at its scale of 2.
-const toyLift = 4;
+// 2 art pixels below that: world.toyLift (4) world units at its scale of 2.
 // The toy is too small to tuck into the grass like feet: there, it would vanish.
 // Lying on the ground, it is in front of the grass (8), under the soil (9). In the
 // air, over everything but speech bubbles, so it never vanishes behind a tree.
@@ -61,6 +60,9 @@ export class WorldView {
   private dogPlayback = new StepPlayback<Dog>(['x', 'y', 'vy', 'landingTicks']);
   private toy!: Phaser.GameObjects.Sprite;
   private toyPlayback = new StepPlayback<Toy>(['x', 'y']);
+  // Where the toy was drawn last, and who held it: what a press is tested against.
+  private toyShown?: { x: number; y: number; holder: Side | null };
+  private grabbable = false;
   private dogX?: number;
   private partner = new PartnerPlayback();
   private background!: Phaser.GameObjects.Image;
@@ -259,14 +261,38 @@ export class WorldView {
     this.toyPlayback.push(toy, reset);
   }
 
-  renderToy(delta: number): void {
+  /**
+   * Draw the toy: where this player's hand has it, if it does (`holder` is then
+   * them while they hold it), or else where the server had it.
+   */
+  renderToy(delta: number, hand?: { x: number; y: number; frame: number; holder: Side | null }): void {
     if (!this.toyPlayback.ready) return;
-    const { x, y, frame } = this.toyPlayback.advance(Math.min(delta, 100));
+    const played = this.toyPlayback.advance(Math.min(delta, 100));
+    const { x, y, frame, holder } = hand ?? played;
+    this.toyShown = { x, y, holder };
     const zoom = this.scene.cameras.main.zoom;
     this.toy.setFrame(`toy-${frame + 1}`)
-      .setPosition(snapToGrid(x, zoom), snapToGrid(groundY - toyLift + y, zoom))
-      .setDepth(y < 0 ? toyFlyingDepth : toyDepth)
+      .setPosition(snapToGrid(x, zoom), snapToGrid(groundY - world.toyLift + y, zoom))
+      .setDepth(y < 0 || holder ? toyFlyingDepth : toyDepth)
       .setVisible(true);
+  }
+
+  get shownToy(): { x: number; y: number; holder: Side | null } | undefined {
+    return this.toyShown;
+  }
+
+  /** The toy position under a point on the canvas, in canvas pixels. */
+  toyPointAt(screenX: number, screenY: number): { x: number; y: number } {
+    const point = this.scene.cameras.main.getWorldPoint(screenX, screenY);
+    return { x: point.x, y: point.y - groundY + world.toyLift };
+  }
+
+  /** Show the hand that can pick something up. */
+  setGrabbable(grabbable: boolean): void {
+    if (grabbable === this.grabbable) return;
+    this.grabbable = grabbable;
+    // Through Phaser, which puts its default cursor back on the canvas as it likes.
+    this.scene.input.setDefaultCursor(grabbable ? 'var(--cursor-hover)' : '');
   }
 
   recordPartner(player: Player, reset: boolean): void {

@@ -11,6 +11,10 @@
   "gravity": 1100,
   "tickRate": 60,
   "radius": 44,
+  "toyReach": 64,
+  "reachHeight": 34,
+  "toyLift": 4,
+  "maxThrow": 900,
   "desks": { "left": 112, "right": 3248 },
   "mailboxes": { "left": 216, "right": 3144 }
 }

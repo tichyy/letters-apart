@@ -32,11 +32,19 @@ CHAT_RATE = 2
 CHAT_BURST = 10
 DRAFT_RATE = 30
 DRAFT_BURST = 30
+# A held toy's position, sent about 30 times a second while it moves.
+HOLD_RATE = 40
+HOLD_BURST = 40
 # Message kinds with a budget of their own: (rate, burst). Every other kind but
 # movement shares the general one.
-BUDGETS = {"say": (CHAT_RATE, CHAT_BURST), "draft": (DRAFT_RATE, DRAFT_BURST)}
-# Over budget, these are dropped without a reply: the next draft repeats the whole text.
-QUIET = ("draft",)
+BUDGETS = {
+    "say": (CHAT_RATE, CHAT_BURST),
+    "draft": (DRAFT_RATE, DRAFT_BURST),
+    "hold": (HOLD_RATE, HOLD_BURST),
+}
+# Over budget, these are dropped without a reply: the next draft repeats the whole
+# text, the next hold the whole position.
+QUIET = ("draft", "hold")
 # How far a client's inputs may run ahead of the server: the input queue limit, and
 # the catch-up allowance a stalled connection earns. They must match, or a backlog
 # larger than the allowance never drains and the player stays permanently delayed.
@@ -50,7 +58,12 @@ MAX_WORLD_CATCH_UP = 6
 DOG_OWNER = "left"
 # Interactions wait for the movement sent before them, so they use the position the
 # player saw on screen. "stop" waits for every input received.
-SEQUENCED = ("interact", "gallery", "stop")
+SEQUENCED = ("interact", "gallery", "stop", "grab", "throw")
+# The holder's screen is ahead of the server: they see their own player where its
+# inputs will take it, and the toy wherever their playback is. Reach is checked with
+# this much slack, so ordinary lag never refuses a grab or bends a throw.
+GRAB_SLACK = 32
+HOLD_SLACK = 48
 logger = logging.getLogger(__name__)
 
 
@@ -216,6 +229,9 @@ class Game:
             "drop": self.drop,
             "say": self.say,
             "draft": self.draft,
+            "grab": self.grab,
+            "hold": self.hold,
+            "throw": self.throw,
         }
 
     def snapshot(self) -> dict:
@@ -327,6 +343,9 @@ class Game:
         pause(player)
         # A draft lasts only while its connection does; a new window starts afresh.
         self.set_draft(side, "")
+        # So does holding the toy: it drops where it was.
+        if self.toy.holder == side:
+            self.toy.release()
 
     def healthy(self) -> bool:
         """True while the game loop is ticking."""
@@ -335,6 +354,45 @@ class Game:
             self.last_tick is not None
             and loop.time() - self.last_tick < HEALTHY_WITHIN
         )
+
+    def reach(self, side: str, x: float, y: float, slack: float) -> tuple[float, float]:
+        """The toy position (x, height) nearest to (x, y) that `side` can reach."""
+        player = self.players[side]
+        cx, cy = player.x, player.y - WORLD["reachHeight"] + WORLD["toyLift"]
+        dx, dy = x - cx, y - cy
+        distance = math.hypot(dx, dy)
+        limit = WORLD["toyReach"] + slack
+        if distance <= limit:
+            return x, y
+        return cx + dx * limit / distance, cy + dy * limit / distance
+
+    def grab(self, side: str, message: dict, _token: str | None) -> dict:
+        toy = self.toy
+        if toy.holder == side:
+            return {"type": "grabbed", "ok": True}
+        ok = toy.holder is None and self.reach(side, toy.x, toy.y, GRAB_SLACK) == (
+            toy.x,
+            toy.y,
+        )
+        if ok:
+            toy.grab(side)
+        return {"type": "grabbed", "ok": ok}
+
+    def hold(self, side: str, message: dict, _token: str | None) -> None:
+        if self.toy.holder != side:
+            return None
+        self.toy.hold(*self.reach(side, *numbers(message, "x", "y"), HOLD_SLACK))
+        return None
+
+    def throw(self, side: str, message: dict, _token: str | None) -> None:
+        if self.toy.holder != side:
+            return None
+        x, y, vx, vy = numbers(message, "x", "y", "vx", "vy")
+        speed = math.hypot(vx, vy)
+        if speed > WORLD["maxThrow"]:
+            vx, vy = vx * WORLD["maxThrow"] / speed, vy * WORLD["maxThrow"] / speed
+        self.toy.throw(*self.reach(side, x, y, HOLD_SLACK), vx, vy)
+        return None
 
     def nearby(self, side: str, x: float) -> bool:
         player = self.players[side]
@@ -608,6 +666,17 @@ def chat_text(message: dict) -> str:
     if not isinstance(text, str) or len(text) > MAX_RAW_LENGTH:
         raise ValueError("Invalid chat message.")
     return clean(text)
+
+
+def numbers(message: dict, *keys: str) -> tuple[float, ...]:
+    """Finite numbers from a message, at a sane size, or a ValueError."""
+    values = tuple(message.get(key) for key in keys)
+    if not all(
+        type(value) in (int, float) and math.isfinite(value) and abs(value) < 1e5
+        for value in values
+    ):
+        raise ValueError("Invalid toy position.")
+    return tuple(float(value) for value in values)
 
 
 def postcard_id(message: dict) -> int:

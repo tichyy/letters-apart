@@ -3,6 +3,7 @@ import world from '../../world.json';
 import type { Connection } from './connection';
 import { Controls } from './controls';
 import { LocalPrediction } from './local-prediction';
+import { ToyHand } from './toy-hand';
 import { WorldView } from './world-view';
 import type { Message, Player, Side } from './protocol';
 import type { UI } from './ui';
@@ -13,6 +14,10 @@ export class WorldScene extends Phaser.Scene {
   private prediction: LocalPrediction;
   private players: Player[] = [];
   private active = false;
+  private hand?: ToyHand;
+  // The pointer holding the toy, and where the last one seen is on the canvas.
+  private grabPointer?: number;
+  private pointer?: { x: number; y: number; touch: boolean };
 
   constructor(private connection: Connection, private ui: UI) {
     super('world');
@@ -31,12 +36,27 @@ export class WorldScene extends Phaser.Scene {
     this.view.create(() => this.prediction.position.x);
     const detachControls = this.controls.attach(() => this.stop(), () => this.prediction.resetClock());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, detachControls);
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.pointerDown(pointer));
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => this.pointerMove(pointer));
+    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => this.pointerUp(pointer));
+    this.input.on('pointerupoutside', (pointer: Phaser.Input.Pointer) => this.pointerUp(pointer));
+    // A hand that can't hear the button come up (the window lost focus) lets go.
+    const letGo = () => this.letGo(true);
+    const hidden = () => { if (document.hidden) letGo(); };
+    window.addEventListener('blur', letGo);
+    document.addEventListener('visibilitychange', hidden);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      window.removeEventListener('blur', letGo);
+      document.removeEventListener('visibilitychange', hidden);
+    });
     this.active = true;
     this.ui.worldReady();
   }
 
   receive(message: Message): void {
+    if (message.type === 'grabbed') this.hand?.confirm(message.ok);
     if (message.type !== 'welcome' && message.type !== 'state') return;
+    this.toyHand()?.observe(message.toy);
     this.players = message.players;
     const own = this.players.find(player => player.side === this.connection.side);
     if (!own) return;
@@ -60,6 +80,70 @@ export class WorldScene extends Phaser.Scene {
     this.prediction.stop();
   }
 
+  private toyHand(): ToyHand | undefined {
+    const side = this.connection.side;
+    if (!side) return undefined;
+    if (this.hand?.side !== side) this.hand = new ToyHand(side);
+    return this.hand;
+  }
+
+  private pointerDown(pointer: Phaser.Input.Pointer): void {
+    this.pointerMove(pointer);
+    const hand = this.toyHand(), toy = this.view.shownToy;
+    if (!hand || !toy || !this.connection.ready || this.ui.captured || this.grabPointer !== undefined) return;
+    if (!pointer.wasTouch && pointer.button !== 0) return;
+    const at = this.view.toyPointAt(pointer.x, pointer.y);
+    if (!hand.canGrab(at, toy, this.prediction.position, pointer.wasTouch)) return;
+    hand.grab(toy, performance.now());
+    this.grabPointer = pointer.id;
+    this.view.setGrabbable(false);
+    this.prediction.sendAfterInputs('grab');
+  }
+
+  private pointerMove(pointer: Phaser.Input.Pointer): void {
+    if (this.grabPointer === undefined || pointer.id === this.grabPointer) {
+      this.pointer = { x: pointer.x, y: pointer.y, touch: pointer.wasTouch };
+    }
+  }
+
+  private pointerUp(pointer: Phaser.Input.Pointer): void {
+    if (pointer.id !== this.grabPointer) return;
+    // Where it came up may be further on than the last frame saw.
+    this.pointerMove(pointer);
+    this.letGo(false);
+  }
+
+  /** Throw the toy if it's in hand: `still` drops it instead, whatever the hand did. */
+  private letGo(still: boolean): void {
+    this.grabPointer = undefined;
+    if (this.hand?.state !== 'holding') return;
+    const now = performance.now();
+    if (this.pointer && !still) {
+      this.hand.move(this.view.toyPointAt(this.pointer.x, this.pointer.y), this.prediction.position, now);
+    }
+    const toss = this.hand.release(now, still);
+    if (this.connection.ready) this.prediction.sendThrow(toss);
+  }
+
+  /** Carry the held toy along with the pointer and tell the server; play out a throw. */
+  private updateHand(pose: { x: number; y: number }, delta: number): void {
+    const hand = this.toyHand();
+    if (!hand) return;
+    if (hand.state === 'holding' && this.ui.captured) this.letGo(true);
+    const now = performance.now();
+    if (hand.state === 'holding' && this.pointer) {
+      hand.move(this.view.toyPointAt(this.pointer.x, this.pointer.y), pose, now);
+      const held = hand.hold(now);
+      if (held) this.connection.send({ type: 'hold', ...held });
+    }
+    hand.advance(delta);
+    this.view.renderToy(delta, hand.drawn());
+    const toy = this.view.shownToy;
+    const hovering = !!this.pointer && !this.pointer.touch && !!toy && !this.ui.captured
+      && hand.canGrab(this.view.toyPointAt(this.pointer.x, this.pointer.y), toy, pose, false);
+    this.view.setGrabbable(hovering);
+  }
+
   update(_time: number, delta: number): void {
     if (!this.active || !this.connection.ready || !this.players.length) {
       // Reconnecting, you can keep typing: keep the bubbles where they were.
@@ -75,8 +159,9 @@ export class WorldScene extends Phaser.Scene {
     }
     const { pose } = frame;
     this.view.renderPlayers(this.players, this.connection.side!, pose, this.controls.direction(), delta);
-    this.view.renderToy(delta);
+    // The camera first: the held toy is placed from where the pointer is in the world.
     this.view.followPlayer(pose.x);
+    this.updateHand(pose, delta);
     this.view.cutBubbles(this.ui.chat.render(this.view.bubbleAnchors(this.connection.side!)));
     const anchor = this.ui.noticeAnchor;
     if (anchor) {

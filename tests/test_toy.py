@@ -3,7 +3,7 @@
 import pytest
 
 from server.game import WORLD
-from server.toy import BOUNCE_ABOVE, FLAT, Toy
+from server.toy import BOUNCE_ABOVE, FLAT, START_OFFSET, Toy
 
 DT = 1 / 60
 
@@ -30,8 +30,8 @@ def test_starts_resting_flat_by_the_left_house():
     assert WORLD["desks"]["left"] < toy.x < WORLD["mailboxes"]["left"]
     assert toy.resting and toy.frame in FLAT
     run(toy, 600)
-    assert toy.resting and toy.x == WORLD["desks"]["left"] + 60
-    assert toy.snapshot() == {"x": toy.x, "y": 0, "frame": toy.frame, "step": 600}
+    assert toy.resting and toy.x == WORLD["desks"]["left"] + START_OFFSET
+    assert toy.snapshot() == {"x": toy.x, "y": 0, "frame": toy.frame, "step": 600, "holder": None}
 
 
 def test_a_throw_flies_in_an_arc_bounces_lower_each_time_and_settles_flat():
@@ -111,7 +111,9 @@ def test_game_toy_is_in_every_snapshot_on_the_world_clock(tmp_path):
     for _ in range(30):
         game.step(DT)
     toy = game.snapshot()["toy"]
-    assert toy == {"x": WORLD["desks"]["left"] + 60, "y": 0, "frame": game.toy.frame, "step": 30}
+    assert toy == {
+        "x": WORLD["desks"]["left"] + START_OFFSET, "y": 0, "frame": game.toy.frame, "step": 30, "holder": None
+    }
     assert toy["step"] == game.snapshot()["dog"]["step"]
     game.toy.vx, game.toy.vy = 300, -300
     game.step(10)  # A stall catches up only a few steps.
