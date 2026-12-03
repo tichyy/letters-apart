@@ -44,6 +44,35 @@ export interface Player extends Motion {
   unread: number;
 }
 
+/** The left player's dog, simulated by the server. */
+export interface Dog {
+  x: number;
+  y: number;
+  // The jump art to show, 1 to 7 (crouch to recover), or 0 when not jumping.
+  jumpFrame: number;
+  // Playing fetch: shown at full strength even while its owner is away.
+  fetching: boolean;
+  // Its speed against a player's: its stride quickens with it.
+  pace: number;
+  moving: boolean;
+  sitting: boolean;
+  flipX: boolean;
+  // Steps the server has simulated: the playback clock.
+  step: number;
+}
+
+/** The dog's toy, simulated by the server. */
+export interface Toy {
+  x: number;
+  // Height above lying on the ground: 0 there, negative is up.
+  y: number;
+  // Spin frame, 0 to 7.
+  frame: number;
+  step: number;
+  // Who has it in hand (or mouth), if anyone.
+  holder: Side | 'dog' | null;
+}
+
 export interface WriteRequest {
   type: 'write';
   requestId: string;
@@ -69,6 +98,11 @@ export type ClientMessage =
   | { type: 'input'; inputs: Input[] }
   // `after`: the last input sent before it, so the server acts where the player stood.
   | { type: 'interact' | 'gallery' | 'stop'; after: number }
+  | { type: 'grab' }
+  // Letting go of the toy, where it is, at the hand's speed (vx, vy: units a second).
+  | { type: 'throw'; x: number; y: number; vx: number; vy: number }
+  // Where the held toy is now. Not sequenced: the server allows for the difference.
+  | { type: 'hold'; x: number; y: number }
   // Turning a page of the gallery that is already open.
   | { type: 'gallery'; page: number }
   | { type: 'delete'; id: number; page: number }
@@ -80,8 +114,8 @@ export type ClientMessage =
   | WriteRequest;
 
 export type Message =
-  | { type: 'welcome'; side: Side; players: Player[] }
-  | { type: 'state'; players: Player[] }
+  | { type: 'welcome'; side: Side; players: Player[]; dog: Dog; toy: Toy }
+  | { type: 'state'; players: Player[]; dog: Dog; toy: Toy }
   // The names on this home's last postcard, to start the next one with.
   | { type: 'compose'; to: string; from: string }
   | { type: 'written'; requestId?: string }
@@ -89,6 +123,8 @@ export type Message =
   | { type: 'mailbox'; postcards: Postcard[] }
   | { type: 'gallery'; postcards: Postcard[]; page: number; hasMore: boolean }
   | { type: 'mailbox_used'; side: Side }
+  // The answer to a grab: whether the toy is ours.
+  | { type: 'grabbed'; ok: boolean }
   | { type: 'delivered'; sender: Side; recipient: Side }
   | { type: 'error'; message: string; requestId?: string }
   | { type: 'occupied' }

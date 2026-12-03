@@ -1979,13 +1979,333 @@
     "y": 0
    },
    "trimmed": false
+  },
+  "toy-1": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 231,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-2": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 264,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-3": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 297,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-4": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 330,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-5": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 363,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-6": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 396,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-7": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 429,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-8": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 462,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-held-1": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 793
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-held-2": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 33,
+    "y": 793
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-held-3": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 66,
+    "y": 793
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-held-4": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 99,
+    "y": 793
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-held-running-1": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 132,
+    "y": 793
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-held-running-2": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 165,
+    "y": 793
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-held-running-3": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 198,
+    "y": 793
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-held-running-4": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 231,
+    "y": 793
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
   }
  },
  "meta": {
   "image": "sprites.png",
   "scale": "1",
   "size": {
-   "h": 792,
+   "h": 825,
    "w": 509
   }
  }

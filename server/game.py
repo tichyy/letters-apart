@@ -15,6 +15,8 @@ from typing import Callable
 from fastapi import WebSocket
 
 from .chat import MAX_RAW_LENGTH, Chat, clean
+from .dog import Dog, Errand
+from .toy import Toy
 from .images import IMAGE_ID
 from .store import Store, session_owner
 
@@ -30,17 +32,30 @@ CHAT_RATE = 2
 CHAT_BURST = 10
 DRAFT_RATE = 30
 DRAFT_BURST = 30
+# A held toy's position, sent about 30 times a second while it moves.
+HOLD_RATE = 40
+HOLD_BURST = 40
 # Message kinds with a budget of their own: (rate, burst). Every other kind but
 # movement shares the general one.
-BUDGETS = {"say": (CHAT_RATE, CHAT_BURST), "draft": (DRAFT_RATE, DRAFT_BURST)}
-# Over budget, these are dropped without a reply: the next draft repeats the whole text.
-QUIET = ("draft",)
+BUDGETS = {
+    "say": (CHAT_RATE, CHAT_BURST),
+    "draft": (DRAFT_RATE, DRAFT_BURST),
+    "hold": (HOLD_RATE, HOLD_BURST),
+}
+# Over budget, these are dropped without a reply: the next draft repeats the whole
+# text, the next hold the whole position.
+QUIET = ("draft", "hold")
 # How far a client's inputs may run ahead of the server: the input queue limit, and
 # the catch-up allowance a stalled connection earns. They must match, or a backlog
 # larger than the allowance never drains and the player stays permanently delayed.
 MAX_BUFFERED_INPUTS = 2 * WORLD["tickRate"]
 # /healthz fails when no tick has completed successfully within this many seconds.
 HEALTHY_WITHIN = 1.0
+# The dog and its toy step at the tick rate by wall time; after a stall they catch up
+# at most this many steps rather than racing through the backlog.
+MAX_WORLD_CATCH_UP = 6
+# Whose dog it is.
+DOG_OWNER = "left"
 # Interactions wait for the movement sent before them, so they use the position the
 # player saw on screen. "stop" waits for every input received.
 SEQUENCED = ("interact", "gallery", "stop")
@@ -191,6 +206,9 @@ class Game:
             for side in SIDES
         }
         self.peers: dict[str, Peer] = {}
+        self.dog = Dog.behind(WORLD, WORLD["desks"][DOG_OWNER], self.players[DOG_OWNER].facing)
+        self.toy = Toy.at_start(WORLD)
+        self.world_credit = 0.0
         self.mail = {side: store.summary(side) for side in SIDES}
         self.last_tick: float | None = None
         self.last_error = -math.inf
@@ -206,6 +224,9 @@ class Game:
             "drop": self.drop,
             "say": self.say,
             "draft": self.draft,
+            "grab": self.grab,
+            "hold": self.hold,
+            "throw": self.throw,
         }
 
     def snapshot(self) -> dict:
@@ -228,6 +249,8 @@ class Game:
                 }
                 for p in self.players.values()
             ],
+            "dog": self.dog.snapshot(),
+            "toy": self.toy.snapshot(),
         }
 
     def step(self, seconds: float = 1 / WORLD["tickRate"]) -> None:
@@ -259,6 +282,24 @@ class Game:
                 ):
                     player.credit -= 1
                     move(player, 0, False)
+        self.step_world(seconds)
+
+    def step_world(self, seconds: float) -> None:
+        """Advance the dog and its toy, which run on the clock, not on inputs."""
+        self.world_credit = min(
+            MAX_WORLD_CATCH_UP, self.world_credit + seconds * WORLD["tickRate"]
+        )
+        owner = self.players[DOG_OWNER]
+        while self.world_credit >= 1 - 1e-9:
+            self.world_credit -= 1
+            self.toy.update(1 / WORLD["tickRate"])
+            self.dog.update(
+                owner.x,
+                owner.facing if owner.moving else 0,
+                DOG_OWNER in self.peers,
+                1 / WORLD["tickRate"],
+                Errand(self.toy, self.position, DOG_OWNER),
+            )
 
     async def run(self) -> None:
         loop = asyncio.get_running_loop()
@@ -298,6 +339,9 @@ class Game:
         pause(player)
         # A draft lasts only while its connection does; a new window starts afresh.
         self.set_draft(side, "")
+        # So does holding the toy: it drops where it was.
+        if self.toy.holder == side:
+            self.toy.release()
 
     def healthy(self) -> bool:
         """True while the game loop is ticking."""
@@ -306,6 +350,35 @@ class Game:
             self.last_tick is not None
             and loop.time() - self.last_tick < HEALTHY_WITHIN
         )
+
+    def position(self, side: str) -> float | None:
+        """Where a connected player is; None while they are away."""
+        return self.players[side].x if side in self.peers else None
+
+    def grab(self, side: str, message: dict, _token: str | None) -> dict:
+        """Take the toy, from anywhere, unless the other player has it in hand."""
+        toy = self.toy
+        ok = toy.holder in (None, side)
+        if ok and toy.holder is None:
+            toy.grab(side)
+        return {"type": "grabbed", "ok": ok}
+
+    def hold(self, side: str, message: dict, _token: str | None) -> None:
+        if self.toy.holder != side:
+            return None
+        self.toy.hold(*numbers(message, "x", "y"))
+        return None
+
+    def throw(self, side: str, message: dict, _token: str | None) -> None:
+        if self.toy.holder != side:
+            return None
+        x, y, vx, vy = numbers(message, "x", "y", "vx", "vy")
+        speed = math.hypot(vx, vy)
+        if speed > WORLD["maxThrow"]:
+            vx, vy = vx * WORLD["maxThrow"] / speed, vy * WORLD["maxThrow"] / speed
+        self.toy.throw(x, y, vx, vy)
+        self.dog.fetch(side)
+        return None
 
     def nearby(self, side: str, x: float) -> bool:
         player = self.players[side]
@@ -579,6 +652,17 @@ def chat_text(message: dict) -> str:
     if not isinstance(text, str) or len(text) > MAX_RAW_LENGTH:
         raise ValueError("Invalid chat message.")
     return clean(text)
+
+
+def numbers(message: dict, *keys: str) -> tuple[float, ...]:
+    """Finite numbers from a message, at a sane size, or a ValueError."""
+    values = tuple(message.get(key) for key in keys)
+    if not all(
+        type(value) in (int, float) and math.isfinite(value) and abs(value) < 1e5
+        for value in values
+    ):
+        raise ValueError("Invalid toy position.")
+    return tuple(float(value) for value in values)
 
 
 def postcard_id(message: dict) -> int:

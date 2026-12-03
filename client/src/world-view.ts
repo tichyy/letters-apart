@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import world from '../../world.json';
-import type { Direction, Motion, Player, Side } from './protocol';
+import type { Direction, Dog, Motion, Player, Side, Toy } from './protocol';
 import { createRepeatingLayer, type RepeatingLayer } from './repeating-layer';
 import { Viewport, type ViewLayout } from './viewport';
-import { DogFollower } from './dog-follower';
+import { StepPlayback } from './step-playback';
 import { PartnerPlayback } from './partner-playback';
 import { backgroundArt, cursorArt } from './art';
 import type { BubbleAnchor, BubbleHole } from './chat-ui';
@@ -22,6 +22,15 @@ const soilTop = 55;
 const soilBottom = soilTop + 2 * 36 + 12;
 // Both two-frame rest animations match the character's 750 ms idle cycle.
 const dogRestFrameRate = 8 / 3;
+// The toy's art is centred at (6, 16) of its frame. Lying flat, its bottom row is
+// 2 art pixels below that: 4 world units at its scale of 2.
+const toyLift = 4;
+const toyOrigin = { x: 6 / 32, y: 16 / 32 };
+// The toy is too small to tuck into the grass like feet: there, it would vanish.
+// Lying on the ground, it is in front of the grass (8), under the soil (9). In the
+// air, over everything but speech bubbles, so it never vanishes behind a tree.
+const toyDepth = 8.5;
+const toyFlyingDepth = 9.5;
 
 /**
  * Speech bubbles are HTML behind the game's canvas. This cuts each one's shape out of
@@ -48,7 +57,12 @@ export class WorldView {
   private sprites = new Map<Side, Phaser.GameObjects.Sprite>();
   private mailboxes = new Map<Side, Phaser.GameObjects.Sprite>();
   private dog!: Phaser.GameObjects.Sprite;
-  private dogFollower?: DogFollower;
+  private dogPlayback = new StepPlayback<Dog>(['x', 'y']);
+  private toy!: Phaser.GameObjects.Sprite;
+  private toyPlayback = new StepPlayback<Toy>(['x', 'y']);
+  // Where the toy was drawn last, and who held it: what a press is tested against.
+  private toyShown?: { x: number; y: number; holder: Side | 'dog' | null };
+  private grabbable = false;
   private dogX?: number;
   private partner = new PartnerPlayback();
   private background!: Phaser.GameObjects.Image;
@@ -132,6 +146,9 @@ export class WorldView {
     }
     this.dog = this.scene.add.sprite(world.desks.left - 52, groundY, 'sprites', 'dog-idle-1')
       .setOrigin(0.5, 1).setScale(2).setDepth(5).setAlpha(0.35).play('dog-idle');
+    // Hidden until the server says where it is.
+    this.toy = this.scene.add.sprite(0, groundY, 'sprites', 'toy-2')
+      .setOrigin(toyOrigin.x, toyOrigin.y).setScale(2).setDepth(toyDepth).setVisible(false);
 
     // Over the soil, the topmost layer (depth 9).
     this.bubbleCutout = this.scene.add.existing(new BubbleCutout(this.scene)).setDepth(10);
@@ -239,6 +256,58 @@ export class WorldView {
     };
   }
 
+  recordWorld(dog: Dog, toy: Toy, reset: boolean): void {
+    this.dogPlayback.push(dog, reset);
+    this.toyPlayback.push(toy, reset);
+  }
+
+  /**
+   * Draw the toy: where this player's hand has it, if it does (`holder` is then
+   * them while they hold it), or else where the server had it.
+   */
+  renderToy(delta: number, hand?: { x: number; y: number; frame: number; holder: Side | null }): void {
+    if (!this.toyPlayback.ready) return;
+    const played = this.toyPlayback.advance(Math.min(delta, 100));
+    const { x, y, frame, holder } = hand ?? played;
+    this.toyShown = { x, y, holder };
+    if (holder === 'dog') {
+      // In its mouth, drawn with the dog wherever the dog is drawn, from art made to
+      // sit over its current frame: each run frame, jump frames 4 to 7 (the last of
+      // those also standing).
+      const [, action, number] = /^dog-(\w+)-(\d)$/.exec(String(this.dog.frame.name)) ?? [];
+      const held = action === 'run' ? `toy-held-running-${number}`
+        : action === 'jump' && Number(number) >= 4 ? `toy-held-${Number(number) - 3}`
+        : 'toy-held-4';
+      this.toy.setFrame(held).setOrigin(0.5, 1)
+        .setPosition(this.dog.x, this.dog.y).setFlipX(this.dog.flipX)
+        .setDepth(this.dog.depth + 0.1).setVisible(true);
+      return;
+    }
+    const zoom = this.scene.cameras.main.zoom;
+    this.toy.setFrame(`toy-${frame + 1}`).setOrigin(toyOrigin.x, toyOrigin.y).setFlipX(false)
+      .setPosition(snapToGrid(x, zoom), snapToGrid(groundY - toyLift + y, zoom))
+      .setDepth(y < 0 || holder ? toyFlyingDepth : toyDepth)
+      .setVisible(true);
+  }
+
+  get shownToy(): { x: number; y: number; holder: Side | 'dog' | null } | undefined {
+    return this.toyShown;
+  }
+
+  /** The toy position under a point on the canvas, in canvas pixels. */
+  toyPointAt(screenX: number, screenY: number): { x: number; y: number } {
+    const point = this.scene.cameras.main.getWorldPoint(screenX, screenY);
+    return { x: point.x, y: point.y - groundY + toyLift };
+  }
+
+  /** Show the hand that can pick something up. */
+  setGrabbable(grabbable: boolean): void {
+    if (grabbable === this.grabbable) return;
+    this.grabbable = grabbable;
+    // Through Phaser, which puts its default cursor back on the canvas as it likes.
+    this.scene.input.setDefaultCursor(grabbable ? 'var(--cursor-hover)' : '');
+  }
+
   recordPartner(player: Player, reset: boolean): void {
     this.partner.push(player, reset);
   }
@@ -260,18 +329,18 @@ export class WorldView {
       if (action !== 'land' || sprite.anims.currentAnim?.key !== animation) sprite.play(animation, true);
       // Use the physics clock so a repeated jump doesn't cut the landing clip short.
       if (action === 'land') sprite.anims.setProgress(1 - landingTicks / world.landingTicks);
-      if (player.side === 'left') this.renderDog({ x, y }, moving ? (sprite.flipX ? -1 : 1) : 0, player.connected, delta);
+      if (player.side === 'left') this.renderDog(x, player.connected, delta);
     }
   }
 
-  private renderDog(owner: Pick<Motion, 'x' | 'y'>, direction: Direction, connected: boolean, delta: number): void {
-    this.dogFollower ??= new DogFollower(owner.x, direction, world);
-    const { x, y, vy, landingTicks, moving, sitting, flipX } = this.dogFollower.update(owner, direction, connected, delta / 1000);
+  /** `ownerX`: where its owner, the left player, is drawn. */
+  private renderDog(ownerX: number, connected: boolean, delta: number): void {
+    if (!this.dogPlayback.ready) return;
+    const { x, y, jumpFrame: frame, moving, sitting, flipX, fetching, pace } = this.dogPlayback.advance(Math.min(delta, 100));
     let footOffset = 0;
-    if (y < 0 || landingTicks > 0) {
-      const frame = y < 0
-        ? Phaser.Math.Clamp(Math.floor((vy + this.dogFollower.jumpSpeed) / (2 * this.dogFollower.jumpSpeed) * 6) + 1, 1, 6)
-        : landingTicks > world.landingTicks / 2 ? 6 : 7;
+    // The server says which part of a jump it is in: crouch, push off, rise, top,
+    // fall, touch down, recover.
+    if (frame) {
       this.dog.anims.stop();
       this.dog.setTexture('sprites', `dog-jump-${frame}`);
       // Jump artwork moves inside its canvas; align its feet with the dog's jump arc.
@@ -281,14 +350,16 @@ export class WorldView {
     } else {
       this.dog.play(moving ? 'dog-run' : 'dog-idle', true);
     }
+    // Its run cycle is drawn for a player's pace: running faster, it strides faster.
+    this.dog.anims.timeScale = moving ? Math.max(1, pace) : 1;
     const zoom = this.scene.cameras.main.zoom;
     // Following: use the owner's rendered pixel grid, or a steady gap would alternate
     // by one screen pixel. Still (e.g. sitting): use its own position, or the owner
     // moving around it would shift it by one pixel back and forth.
     const still = x === this.dogX;
     this.dogX = x;
-    this.dog.setPosition(snapFollowerX(x, owner.x, zoom, still), snapToGrid(groundY + y + footOffset, zoom))
-      .setFlipX(flipX).setAlpha(connected ? 1 : 0.35);
+    this.dog.setPosition(snapFollowerX(x, ownerX, zoom, still), snapToGrid(groundY + y + footOffset, zoom))
+      .setFlipX(flipX).setAlpha(connected || fetching ? 1 : 0.35);
   }
 
   useMailbox(side: Side): void {

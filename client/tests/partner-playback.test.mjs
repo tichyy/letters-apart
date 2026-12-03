@@ -16,7 +16,7 @@ const world=${JSON.stringify(world)};
 const Phaser={Scene:class{},GameObjects:{Extern:class{}},Math:{Clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),Linear:(a,b,t)=>a+(b-a)*t}};
 const performance={now:()=>globalThis.networkTestTime};
 `;
-const code = stubs + await source('movement') + await source('pixel-grid') + await source('partner-playback') + await source('world-view');
+const code = stubs + await source('movement') + await source('pixel-grid') + await source('partner-playback') + await source('step-playback') + await source('world-view');
 const { WorldView } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 const dt = 1000 / 60;
 const player = (side, x = world.desks[side], ack = 0) => ({
