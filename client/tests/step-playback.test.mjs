@@ -12,13 +12,13 @@ const { StepPlayback } = await import(`data:text/javascript;base64,${Buffer.from
 const dt = 1000 / 60;
 const speed = world.speed / world.tickRate;
 const dog = (step, extra = {}) => ({
-  x: 100 + step * speed, y: 0, vy: 0, landingTicks: 0,
+  x: 100 + step * speed, y: 0, jumpFrame: 0,
   moving: true, sitting: false, flipX: false, step, ...extra,
 });
 
 // Deliver states as `arrivals(step)` says (ms), drawing at 60 Hz; returns drawn x per frame.
 function play(arrival, steps, until) {
-  const playback = new StepPlayback(['x', 'y', 'vy', 'landingTicks']);
+  const playback = new StepPlayback(['x', 'y']);
   const drawn = [];
   let next = 0;
   for (let now = 0; now <= until; now += dt) {
@@ -47,7 +47,7 @@ test('states that keep arriving in bursts never make the dog stop and start', ()
 });
 
 test('when states stop arriving the dog holds where it was, then catches up by jumping', () => {
-  const playback = new StepPlayback(['x', 'y', 'vy', 'landingTicks']);
+  const playback = new StepPlayback(['x', 'y']);
   for (let step = 0; step < 10; step++) playback.push(dog(step), step === 0);
   let pose;
   for (let frame = 0; frame < 300; frame++) pose = playback.advance(dt);
@@ -62,7 +62,7 @@ test('when states stop arriving the dog holds where it was, then catches up by j
 });
 
 test('a restarted server, whose steps count from zero again, starts afresh', () => {
-  const playback = new StepPlayback(['x', 'y', 'vy', 'landingTicks']);
+  const playback = new StepPlayback(['x', 'y']);
   for (let step = 0; step < 100; step++) playback.push(dog(step), step === 0);
   playback.advance(dt);
   playback.push(dog(0, { x: 60, moving: false }), false);
@@ -70,7 +70,7 @@ test('a restarted server, whose steps count from zero again, starts afresh', () 
 });
 
 test('flags come from the step being approached', () => {
-  const playback = new StepPlayback(['x', 'y', 'vy', 'landingTicks']);
+  const playback = new StepPlayback(['x', 'y']);
   playback.push(dog(0, { sitting: false }), true);
   playback.push(dog(1, { sitting: true }), false);
   assert.equal(playback.advance(dt / 2).sitting, true);

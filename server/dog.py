@@ -8,15 +8,25 @@ RESUME_DISTANCE = 72
 # Seconds the dog hesitates before it follows, sits, turns or greets.
 REACTION_DELAY = 0.16
 ACCELERATION = 700
-JUMP_SCALE = 0.85
 EDGE = 24
-# Running after its owner, now and then a small hop: seconds of running between hops,
-# and its launch speed as a share of a full jump.
-HOP_EVERY = (8.0, 15.0)
-HOP_SCALE = 0.6
+# Running after its owner, now and then a small hop: seconds of running between hops.
+HOP_EVERY = (3.0, 7.0)
 # The owner coming back after it sat at least this long (or reconnecting) earns a
-# full greeting jump.
+# bigger greeting jump.
 GREET_AFTER_SITTING = 2.0
+# Jumps, in world units high. A snappy arc: quick up, and gravity stronger still on
+# the way down, so it drops faster than it rose. Before leaving the ground it crouches
+# (jump frame 1) and pushes off (frame 2), for these many seconds; a hop mid-stride
+# only pushes off.
+HOP_HEIGHT = 22
+GREET_HEIGHT = 48
+RISE_GRAVITY = 1.4
+FALL_GRAVITY = 2.2
+CROUCH = 0.1
+PUSH = 0.05
+# Rising faster than this share of its launch speed it is still climbing (frame 3);
+# slower, it is at the top of the arc (frame 4); then it comes down (frame 5).
+APEX = 0.35
 
 
 @dataclass
@@ -38,6 +48,9 @@ class Dog:
     reaction: float = 0
     sit_reaction: float = 0
     turn_reaction: float = 0
+    # Seconds left of crouching before a jump, and the speed it will leave the ground at.
+    crouch: float = 0
+    launch: float = 0
     random: Random = field(default_factory=Random, repr=False)
     # Seconds of running left before the next hop.
     hop_in: float = 0
@@ -57,9 +70,28 @@ class Dog:
         dog.x = dog.clamp(owner_x - direction * FOLLOW_DISTANCE)
         return dog
 
+    def jump(self, height: float, crouch: float) -> None:
+        # Stepped 60 times a second, speed changes before height, so an arc peaks about
+        # half a step's travel short of v^2 / 2g: launch that much faster.
+        gravity = self.world["gravity"] * RISE_GRAVITY
+        half_step = gravity / self.world["tickRate"] / 2
+        self.launch = half_step + (half_step**2 + 2 * gravity * height) ** 0.5
+        self.crouch = crouch
+        if crouch <= 0:
+            self.vy = -self.launch
+
     @property
-    def jump_speed(self) -> float:
-        return self.world["jumpSpeed"] * JUMP_SCALE
+    def jump_frame(self) -> int:
+        """The jump art to show: 1 to 7, or 0 when it isn't jumping."""
+        if self.crouch > 0:
+            return 1 if self.crouch > PUSH else 2
+        if self.y < 0 or self.vy < 0:
+            if self.vy < -APEX * self.launch:
+                return 3
+            return 4 if self.vy < APEX * self.launch else 5
+        if self.landing_ticks > 0:
+            return 6 if self.landing_ticks > self.world["landingTicks"] / 2 else 7
+        return 0
 
     def update(
         self, owner_x: float, direction: int, connected: bool, seconds: float
@@ -106,24 +138,29 @@ class Dog:
 
         # It doesn't copy its owner's jumps (a beat late, they looked odd), but hops
         # now and then of its own accord.
-        grounded = self.y == 0 and self.landing_ticks == 0
+        grounded = self.y == 0 and self.landing_ticks == 0 and self.crouch == 0
         if not connected:
             self.greet_in = None
         elif self.greet_in is not None:
             self.greet_in -= dt
             if self.greet_in <= 0 and grounded:
-                self.vy = -self.jump_speed
+                self.jump(GREET_HEIGHT, CROUCH + PUSH)
                 self.greet_in = None
                 grounded = False
         running = self.following and abs(self.velocity) > 1 and remaining > 0.5
         if running:
             self.hop_in -= dt
             if self.hop_in <= 0 and grounded:
-                self.vy = -self.jump_speed * HOP_SCALE
+                self.jump(HOP_HEIGHT, PUSH)
                 self.hop_in = self.random.uniform(*HOP_EVERY)
+        if self.crouch > 0:
+            self.crouch = max(0.0, self.crouch - dt)
+            if self.crouch == 0:
+                self.vy = -self.launch
         self.landing_ticks = max(0, self.landing_ticks - dt * self.world["tickRate"])
         if self.y < 0 or self.vy < 0:
-            self.vy += self.world["gravity"] * dt
+            rising = self.vy < 0
+            self.vy += self.world["gravity"] * (RISE_GRAVITY if rising else FALL_GRAVITY) * dt
             self.y = min(0, self.y + self.vy * dt)
             if self.y == 0:
                 self.vy = 0
@@ -142,8 +179,7 @@ class Dog:
         return {
             "x": self.x,
             "y": self.y,
-            "vy": self.vy,
-            "landingTicks": self.landing_ticks,
+            "jumpFrame": self.jump_frame,
             "moving": self.moving,
             "sitting": self.sitting,
             "flipX": self.flip_x,

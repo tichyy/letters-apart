@@ -58,12 +58,7 @@ MAX_WORLD_CATCH_UP = 6
 DOG_OWNER = "left"
 # Interactions wait for the movement sent before them, so they use the position the
 # player saw on screen. "stop" waits for every input received.
-SEQUENCED = ("interact", "gallery", "stop", "grab", "throw")
-# The holder's screen is ahead of the server: they see their own player where its
-# inputs will take it, and the toy wherever their playback is. Reach is checked with
-# this much slack, so ordinary lag never refuses a grab or bends a throw.
-GRAB_SLACK = 32
-HOLD_SLACK = 48
+SEQUENCED = ("interact", "gallery", "stop")
 logger = logging.getLogger(__name__)
 
 
@@ -355,33 +350,18 @@ class Game:
             and loop.time() - self.last_tick < HEALTHY_WITHIN
         )
 
-    def reach(self, side: str, x: float, y: float, slack: float) -> tuple[float, float]:
-        """The toy position (x, height) nearest to (x, y) that `side` can reach."""
-        player = self.players[side]
-        cx, cy = player.x, player.y - WORLD["reachHeight"] + WORLD["toyLift"]
-        dx, dy = x - cx, y - cy
-        distance = math.hypot(dx, dy)
-        limit = WORLD["toyReach"] + slack
-        if distance <= limit:
-            return x, y
-        return cx + dx * limit / distance, cy + dy * limit / distance
-
     def grab(self, side: str, message: dict, _token: str | None) -> dict:
+        """Take the toy, from anywhere, unless the other player has it in hand."""
         toy = self.toy
-        if toy.holder == side:
-            return {"type": "grabbed", "ok": True}
-        ok = toy.holder is None and self.reach(side, toy.x, toy.y, GRAB_SLACK) == (
-            toy.x,
-            toy.y,
-        )
-        if ok:
+        ok = toy.holder in (None, side)
+        if ok and toy.holder is None:
             toy.grab(side)
         return {"type": "grabbed", "ok": ok}
 
     def hold(self, side: str, message: dict, _token: str | None) -> None:
         if self.toy.holder != side:
             return None
-        self.toy.hold(*self.reach(side, *numbers(message, "x", "y"), HOLD_SLACK))
+        self.toy.hold(*numbers(message, "x", "y"))
         return None
 
     def throw(self, side: str, message: dict, _token: str | None) -> None:
@@ -391,7 +371,7 @@ class Game:
         speed = math.hypot(vx, vy)
         if speed > WORLD["maxThrow"]:
             vx, vy = vx * WORLD["maxThrow"] / speed, vy * WORLD["maxThrow"] / speed
-        self.toy.throw(*self.reach(side, x, y, HOLD_SLACK), vx, vy)
+        self.toy.throw(x, y, vx, vy)
         return None
 
     def nearby(self, side: str, x: float) -> bool:

@@ -48,8 +48,8 @@ export interface Player extends Motion {
 export interface Dog {
   x: number;
   y: number;
-  vy: number;
-  landingTicks: number;
+  // The jump art to show, 1 to 7 (crouch to recover), or 0 when not jumping.
+  jumpFrame: number;
   moving: boolean;
   sitting: boolean;
   flipX: boolean;
@@ -93,9 +93,10 @@ export interface ChatLine {
 export type ClientMessage =
   | { type: 'input'; inputs: Input[] }
   // `after`: the last input sent before it, so the server acts where the player stood.
-  | { type: 'interact' | 'gallery' | 'stop' | 'grab'; after: number }
+  | { type: 'interact' | 'gallery' | 'stop'; after: number }
+  | { type: 'grab' }
   // Letting go of the toy, where it is, at the hand's speed (vx, vy: units a second).
-  | { type: 'throw'; after: number; x: number; y: number; vx: number; vy: number }
+  | { type: 'throw'; x: number; y: number; vx: number; vy: number }
   // Where the held toy is now. Not sequenced: the server allows for the difference.
   | { type: 'hold'; x: number; y: number }
   // Turning a page of the gallery that is already open.

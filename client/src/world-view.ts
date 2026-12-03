@@ -22,10 +22,9 @@ const soilTop = 55;
 const soilBottom = soilTop + 2 * 36 + 12;
 // Both two-frame rest animations match the character's 750 ms idle cycle.
 const dogRestFrameRate = 8 / 3;
-// The dog's jump frames are picked from where it is in its arc.
-const dogJumpSpeed = world.jumpSpeed * 0.85;
 // The toy's art is centred at (6, 16) of its frame. Lying flat, its bottom row is
-// 2 art pixels below that: world.toyLift (4) world units at its scale of 2.
+// 2 art pixels below that: 4 world units at its scale of 2.
+const toyLift = 4;
 // The toy is too small to tuck into the grass like feet: there, it would vanish.
 // Lying on the ground, it is in front of the grass (8), under the soil (9). In the
 // air, over everything but speech bubbles, so it never vanishes behind a tree.
@@ -57,7 +56,7 @@ export class WorldView {
   private sprites = new Map<Side, Phaser.GameObjects.Sprite>();
   private mailboxes = new Map<Side, Phaser.GameObjects.Sprite>();
   private dog!: Phaser.GameObjects.Sprite;
-  private dogPlayback = new StepPlayback<Dog>(['x', 'y', 'vy', 'landingTicks']);
+  private dogPlayback = new StepPlayback<Dog>(['x', 'y']);
   private toy!: Phaser.GameObjects.Sprite;
   private toyPlayback = new StepPlayback<Toy>(['x', 'y']);
   // Where the toy was drawn last, and who held it: what a press is tested against.
@@ -272,7 +271,7 @@ export class WorldView {
     this.toyShown = { x, y, holder };
     const zoom = this.scene.cameras.main.zoom;
     this.toy.setFrame(`toy-${frame + 1}`)
-      .setPosition(snapToGrid(x, zoom), snapToGrid(groundY - world.toyLift + y, zoom))
+      .setPosition(snapToGrid(x, zoom), snapToGrid(groundY - toyLift + y, zoom))
       .setDepth(y < 0 || holder ? toyFlyingDepth : toyDepth)
       .setVisible(true);
   }
@@ -284,7 +283,7 @@ export class WorldView {
   /** The toy position under a point on the canvas, in canvas pixels. */
   toyPointAt(screenX: number, screenY: number): { x: number; y: number } {
     const point = this.scene.cameras.main.getWorldPoint(screenX, screenY);
-    return { x: point.x, y: point.y - groundY + world.toyLift };
+    return { x: point.x, y: point.y - groundY + toyLift };
   }
 
   /** Show the hand that can pick something up. */
@@ -323,12 +322,11 @@ export class WorldView {
   /** `ownerX`: where its owner, the left player, is drawn. */
   private renderDog(ownerX: number, connected: boolean, delta: number): void {
     if (!this.dogPlayback.ready) return;
-    const { x, y, vy, landingTicks, moving, sitting, flipX } = this.dogPlayback.advance(Math.min(delta, 100));
+    const { x, y, jumpFrame: frame, moving, sitting, flipX } = this.dogPlayback.advance(Math.min(delta, 100));
     let footOffset = 0;
-    if (y < 0 || landingTicks > 0) {
-      const frame = y < 0
-        ? Phaser.Math.Clamp(Math.floor((vy + dogJumpSpeed) / (2 * dogJumpSpeed) * 6) + 1, 1, 6)
-        : landingTicks > world.landingTicks / 2 ? 6 : 7;
+    // The server says which part of a jump it is in: crouch, push off, rise, top,
+    // fall, touch down, recover.
+    if (frame) {
       this.dog.anims.stop();
       this.dog.setTexture('sprites', `dog-jump-${frame}`);
       // Jump artwork moves inside its canvas; align its feet with the dog's jump arc.

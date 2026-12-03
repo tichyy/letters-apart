@@ -21,16 +21,6 @@ const handHeartbeatMs = 1000;
 const handSettleMs = 1000;
 const handStepMs = 1000 / world.tickRate;
 
-/** Where `player` reaches from, in toy coordinates: the middle of their body. */
-export function reachCenter(player: { x: number; y: number }): ToyPoint {
-  return { x: player.x, y: player.y - world.reachHeight + world.toyLift };
-}
-
-export function inReach(toy: ToyPoint, player: { x: number; y: number }): boolean {
-  const center = reachCenter(player);
-  return Math.hypot(toy.x - center.x, toy.y - center.y) <= world.toyReach;
-}
-
 /**
  * This player's hand on the toy. While it holds the toy, or plays out its throw, the
  * toy is drawn where the hand says rather than where the server last had it.
@@ -40,7 +30,7 @@ export class ToyHand {
   private position: ToyPoint = { x: 0, y: 0 };
   private motion?: ToyMotion;
   // Where the pointer was, recently: a throw takes the pointer's speed, not the toy's,
-  // which stops at the edge of reach while the hand sweeps on past it.
+  // which stops at the ground while the hand sweeps on into it.
   private samples: { t: number; x: number; y: number }[] = [];
   private confirmed = false;
   private sent?: { t: number; x: number; y: number };
@@ -49,11 +39,11 @@ export class ToyHand {
 
   constructor(readonly side: Side) {}
 
-  /** Can a press at `pointer` pick up the toy drawn at `toy`? */
-  canGrab(pointer: ToyPoint, toy: ToyPoint & { holder: Side | null }, player: { x: number; y: number }, touch: boolean): boolean {
+  /** Can a press at `pointer` pick up the toy drawn at `toy`? From anywhere, if it's free. */
+  canGrab(pointer: ToyPoint, toy: ToyPoint & { holder: Side | null }, touch: boolean): boolean {
     if (this.state === 'holding' || (toy.holder && toy.holder !== this.side)) return false;
     const hit = touch ? handTouchHit : handMouseHit;
-    return Math.hypot(pointer.x - toy.x, pointer.y - toy.y) <= hit && inReach(toy, player);
+    return Math.hypot(pointer.x - toy.x, pointer.y - toy.y) <= hit;
   }
 
   grab(toy: ToyPoint, now: number): void {
@@ -71,19 +61,12 @@ export class ToyHand {
     else this.state = 'free';
   }
 
-  /** Follow the pointer, kept within reach of `player`, inside the world, above ground. */
-  move(pointer: ToyPoint, player: { x: number; y: number }, now: number): void {
+  /** Follow the pointer, kept inside the world and above the ground. */
+  move(pointer: ToyPoint, now: number): void {
     if (this.state !== 'holding') return;
-    const center = reachCenter(player);
-    let dx = pointer.x - center.x, dy = pointer.y - center.y;
-    const distance = Math.hypot(dx, dy);
-    if (distance > world.toyReach) {
-      dx *= world.toyReach / distance;
-      dy *= world.toyReach / distance;
-    }
     this.position = {
-      x: Math.max(world.minX, Math.min(world.maxX, center.x + dx)),
-      y: Math.min(0, center.y + dy),
+      x: Math.max(world.minX, Math.min(world.maxX, pointer.x)),
+      y: Math.min(0, pointer.y),
     };
     this.samples.push({ t: now, x: pointer.x, y: pointer.y });
     while (this.samples.length > 2 && this.samples[1].t <= now - handThrowWindowMs) this.samples.shift();
@@ -140,7 +123,8 @@ export class ToyHand {
       // Before the server answers our grab it still shows the toy free.
       if (this.confirmed && toy.holder !== this.side) this.state = 'free';
     } else if (this.state === 'flying' && this.motion) {
-      if (toy.holder) {
+      // Until the server has our throw it still shows the toy in our hand: carry on.
+      if (toy.holder && toy.holder !== this.side) {
         this.state = 'free';
       } else if (toyResting(this.motion)) {
         const agree = toy.y === 0 && Math.abs(toy.x - this.motion.x) < 0.5;

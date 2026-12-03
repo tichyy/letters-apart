@@ -4,7 +4,7 @@ from random import Random
 
 import pytest
 
-from server.dog import GREET_AFTER_SITTING, HOP_EVERY, HOP_SCALE, Dog
+from server.dog import FALL_GRAVITY, GREET_AFTER_SITTING, GREET_HEIGHT, HOP_EVERY, HOP_HEIGHT, RISE_GRAVITY, Dog
 from server.game import WORLD
 
 DT = 1 / 60
@@ -136,7 +136,7 @@ def test_snapshot_counts_steps_for_playback():
         update(dog, 300, 0)
     assert dog.snapshot()["step"] == 3
     assert set(dog.snapshot()) == {
-        "x", "y", "vy", "landingTicks", "moving", "sitting", "flipX", "step"
+        "x", "y", "jumpFrame", "moving", "sitting", "flipX", "step"
     }
 
 
@@ -214,9 +214,6 @@ def peak(dog, owner_x, direction, frames, connected=True):
     return highest
 
 
-def hop_height(scale):
-    speed = WORLD["jumpSpeed"] * 0.85 * scale
-    return speed * speed / (2 * WORLD["gravity"])
 
 
 @pytest.mark.parametrize("seed", range(5))
@@ -236,7 +233,7 @@ def test_hops_now_and_then_while_running_after_its_owner(seed):
     seconds = frame * DT
     assert seconds / HOP_EVERY[1] - 1 <= hops <= seconds / HOP_EVERY[0] + 1
     # A small hop, well short of a full jump.
-    assert -highest == pytest.approx(hop_height(HOP_SCALE), rel=0.1)
+    assert -highest == pytest.approx(HOP_HEIGHT, rel=0.1)
 
 
 def test_never_hops_standing_or_sitting():
@@ -252,7 +249,7 @@ def test_greets_its_owner_on_reconnecting_with_a_full_jump():
     for _ in range(9):
         update(dog, 300, 0)
     assert dog.y == 0  # After its reaction delay...
-    assert -peak(dog, 300, 0, 120) == pytest.approx(hop_height(1), rel=0.05)
+    assert -peak(dog, 300, 0, 120) == pytest.approx(GREET_HEIGHT, rel=0.05)
     assert peak(dog, 300, 0, 600) == 0  # ...and only once.
 
 
@@ -263,7 +260,7 @@ def test_greets_its_owner_setting_off_after_a_long_sit_only():
     assert peak(dog, 500, 1, 30) == 0
     dog = new_dog()
     peak(dog, 280, -1, int((0.16 + GREET_AFTER_SITTING + 0.1) * 60))
-    assert -peak(dog, 500, 1, 60) == pytest.approx(hop_height(1), rel=0.05)
+    assert -peak(dog, 500, 1, 60) == pytest.approx(GREET_HEIGHT, rel=0.05)
 
 
 def test_a_greeting_is_forgotten_if_its_owner_leaves_again():
@@ -273,3 +270,33 @@ def test_a_greeting_is_forgotten_if_its_owner_leaves_again():
     assert peak(dog, 300, 0, 60, connected=False) == 0
     peak(dog, 300, 0, 1, connected=False)
     assert dog.y == 0
+
+
+def test_a_jump_crouches_pushes_off_rises_peaks_falls_and_lands_in_that_order():
+    dog = new_dog()
+    dog.jump(GREET_HEIGHT, 0.15)
+    frames, heights = [], []
+    for _ in range(90):
+        update(dog, 300, 0)
+        frames.append(dog.jump_frame)
+        heights.append(dog.y)
+    shown = [frame for i, frame in enumerate(frames) if frame and (i == 0 or frames[i - 1] != frame)]
+    assert shown == [1, 2, 3, 4, 5, 6, 7]
+    # Crouching and pushing off happen on the ground.
+    assert all(y == 0 for frame, y in zip(frames, heights) if frame in (1, 2, 6, 7))
+    assert frames[-1] == 0
+
+
+def test_it_drops_faster_than_it_rose():
+    dog = new_dog()
+    dog.jump(GREET_HEIGHT, 0)
+    rising = falling = 0
+    update(dog, 300, 0)
+    while dog.y < 0:
+        if dog.vy < 0:
+            rising += 1
+        else:
+            falling += 1
+        update(dog, 300, 0)
+    expected = (RISE_GRAVITY / FALL_GRAVITY) ** 0.5
+    assert falling / rising == pytest.approx(expected, rel=0.15)

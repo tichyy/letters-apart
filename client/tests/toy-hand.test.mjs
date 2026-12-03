@@ -11,34 +11,32 @@ async function source(name) {
   }).outputText.replace(/^import .*;\n/gm, '').replace(/^export \{\};\n/gm, '');
 }
 const code = `const world=${JSON.stringify(world)};\n` + await source('toy-physics') + await source('toy-hand');
-const { ToyHand, reachCenter, stepToy } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+const { ToyHand, stepToy } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
-const player = { x: 1000, y: 0 };
-const center = reachCenter(player);
 const toyAt = (x, y = 0, holder = null) => ({ x, y, holder });
 const step = 1000 / 60;
 
-test('a press must land on the toy, a fingertip a little further off, and within reach', () => {
+test('a press must land on the toy, a fingertip a little further off, wherever the toy is', () => {
   const hand = new ToyHand('left');
   const toy = toyAt(1030);
-  assert.ok(hand.canGrab({ x: 1038, y: 0 }, toy, player, false));
-  assert.ok(!hand.canGrab({ x: 1045, y: 0 }, toy, player, false));
-  assert.ok(hand.canGrab({ x: 1045, y: 0 }, toy, player, true));
-  const far = toyAt(1000 + world.toyReach + 10);
-  assert.ok(!hand.canGrab({ x: far.x, y: 0 }, far, player, true));
-  assert.ok(!hand.canGrab({ x: 1030, y: 0 }, toyAt(1030, 0, 'right'), player, false));
+  assert.ok(hand.canGrab({ x: 1038, y: 0 }, toy, false));
+  assert.ok(!hand.canGrab({ x: 1045, y: 0 }, toy, false));
+  assert.ok(hand.canGrab({ x: 1045, y: 0 }, toy, true));
+  const far = toyAt(3000, -200);
+  assert.ok(hand.canGrab({ x: 3000, y: -200 }, far, false));
+  assert.ok(!hand.canGrab({ x: 1030, y: 0 }, toyAt(1030, 0, 'right'), false));
 });
 
-test('held, the toy follows the pointer but stays within reach, in the world and above ground', () => {
+test('held, the toy follows the pointer anywhere in the world, above the ground', () => {
   const hand = new ToyHand('left');
   hand.grab(toyAt(1030), 0);
-  hand.move({ x: 1010, y: -50 }, player, 10);
+  hand.move({ x: 1010, y: -50 }, 10);
   assert.deepEqual([hand.drawn().x, hand.drawn().y], [1010, -50]);
-  hand.move({ x: 1500, y: center.y }, player, 20);
-  assert.ok(Math.abs(hand.drawn().x - (center.x + world.toyReach)) < 1e-9);
-  hand.move({ x: 1010, y: 40 }, player, 30);
+  hand.move({ x: 1500, y: -300 }, 20);
+  assert.deepEqual([hand.drawn().x, hand.drawn().y], [1500, -300]);
+  hand.move({ x: 1010, y: 40 }, 30);
   assert.equal(hand.drawn().y, 0);
-  hand.move({ x: 0, y: -30 }, { x: world.minX, y: 0 }, 40);
+  hand.move({ x: 0, y: -30 }, 40);
   assert.equal(hand.drawn().x, world.minX);
   assert.equal(hand.drawn().holder, 'left');
 });
@@ -47,16 +45,16 @@ test('a throw takes the speed of the last 100 ms of the hand, capped', () => {
   const hand = new ToyHand('left');
   hand.grab(toyAt(1000, -30), 0);
   // Still for a while, then a quick flick right and up over 100 ms.
-  for (let t = 0; t <= 500; t += step) hand.move({ x: 990, y: -30 }, player, t);
-  for (let i = 1; i <= 6; i++) hand.move({ x: 990 + i * 5, y: -30 - i * 3 }, player, 500 + i * step);
+  for (let t = 0; t <= 500; t += step) hand.move({ x: 990, y: -30 }, t);
+  for (let i = 1; i <= 6; i++) hand.move({ x: 990 + i * 5, y: -30 - i * 3 }, 500 + i * step);
   const toss = hand.release(500 + 6 * step);
   assert.ok(Math.abs(toss.vx - 300) < 1, `vx ${toss.vx}`);
   assert.ok(Math.abs(toss.vy + 180) < 1, `vy ${toss.vy}`);
 
   const fast = new ToyHand('left');
   fast.grab(toyAt(1000, -30), 0);
-  fast.move({ x: 960, y: -30 }, player, 0);
-  fast.move({ x: 1040, y: -30 }, player, step);
+  fast.move({ x: 960, y: -30 }, 0);
+  fast.move({ x: 1040, y: -30 }, step);
   const capped = fast.release(step);
   assert.ok(Math.abs(Math.hypot(capped.vx, capped.vy) - world.maxThrow) < 1e-6);
 });
@@ -64,14 +62,14 @@ test('a throw takes the speed of the last 100 ms of the hand, capped', () => {
 test('a hand that stopped before letting go, or lost the window, just drops it', () => {
   const hand = new ToyHand('left');
   hand.grab(toyAt(1000, -30), 0);
-  hand.move({ x: 960, y: -30 }, player, 0);
-  hand.move({ x: 1020, y: -30 }, player, 50);
-  for (let t = 50; t <= 300; t += step) hand.move({ x: 1020, y: -30 }, player, t);
+  hand.move({ x: 960, y: -30 }, 0);
+  hand.move({ x: 1020, y: -30 }, 50);
+  for (let t = 50; t <= 300; t += step) hand.move({ x: 1020, y: -30 }, t);
   assert.deepEqual(hand.release(300), { x: 1020, y: -30, vx: 0, vy: 0 });
   const lost = new ToyHand('left');
   lost.grab(toyAt(1000, -30), 0);
-  lost.move({ x: 960, y: -30 }, player, 0);
-  lost.move({ x: 1020, y: -30 }, player, step);
+  lost.move({ x: 960, y: -30 }, 0);
+  lost.move({ x: 1020, y: -30 }, step);
   assert.deepEqual(lost.release(step, true), { x: 1020, y: -30, vx: 0, vy: 0 });
 });
 
@@ -80,13 +78,13 @@ test('holds go out at most 30 times a second, and once a second while still', ()
   hand.grab(toyAt(1000, -30), 0);
   let sent = 0;
   for (let t = 0; t < 1000; t += step / 2) {
-    hand.move({ x: 990 + t / 100, y: -30 }, player, t);
+    hand.move({ x: 990 + t / 100, y: -30 }, t);
     if (hand.hold(t)) sent++;
   }
   assert.ok(sent >= 28 && sent <= 31, `${sent} moving`);
   sent = 0;
   for (let t = 1000; t < 6000; t += step) {
-    hand.move({ x: 1000, y: -30 }, player, t);
+    hand.move({ x: 1000, y: -30 }, t);
     if (hand.hold(t)) sent++;
   }
   assert.ok(sent >= 5 && sent <= 6, `${sent} still`);
@@ -113,8 +111,8 @@ test('a refused grab, or the server giving the toy to someone else, frees the ha
 test('a throw plays out as the server will, then hands over once both agree', () => {
   const hand = new ToyHand('left');
   hand.grab(toyAt(1000, -30), 0);
-  hand.move({ x: 1000, y: -30 }, player, 0);
-  hand.move({ x: 1010, y: -36 }, player, step);
+  hand.move({ x: 1000, y: -30 }, 0);
+  hand.move({ x: 1010, y: -36 }, step);
   const toss = hand.release(step);
   let motion = { ...toss, spin: 3 };
   for (let i = 0; i < 20; i++) {
@@ -148,12 +146,28 @@ test('a throw that never agrees hands over anyway, and a catch mid-flight hands 
   assert.equal(caught.state, 'free');
 });
 
-test('a flick sweeping on past the edge of reach still throws at the speed of the hand', () => {
+test('a flick down into the ground still throws at the speed of the hand', () => {
+  const hand = new ToyHand('left');
+  hand.grab(toyAt(1000, -10), 0);
+  hand.move({ x: 1000, y: -10 }, 0);
+  for (let i = 1; i <= 6; i++) hand.move({ x: 1000 + i * 10, y: -10 + i * 10 }, i * step);
+  const toss = hand.release(6 * step);
+  assert.equal(toss.y, 0);
+  assert.ok(toss.vx > 500 && toss.vy > 500, `${toss.vx}, ${toss.vy}`);
+});
+
+test('after a throw, the server still showing it in our hand does not cut the flight short', () => {
   const hand = new ToyHand('left');
   hand.grab(toyAt(1000, -30), 0);
-  hand.move({ x: 1000, y: -30 }, player, 0);
-  for (let i = 1; i <= 6; i++) hand.move({ x: 1000 + i * 30, y: -30 - i * 10 }, player, i * step);
-  const toss = hand.release(6 * step);
-  assert.ok(Math.hypot(toss.x - center.x, toss.y - center.y) <= world.toyReach + 1e-9);
-  assert.ok(toss.vx > 600 && toss.vy < -200, `${toss.vx}, ${toss.vy}`);
+  hand.confirm(true);
+  hand.move({ x: 1000, y: -30 }, 0);
+  hand.move({ x: 1010, y: -36 }, step);
+  hand.release(step);
+  for (let i = 0; i < 12; i++) {
+    hand.advance(step);
+    // The server hasn't had the throw yet: it shows the toy held where we let go.
+    hand.observe({ x: 1010, y: -36, frame: 3, step: i, holder: 'left' });
+    assert.equal(hand.state, 'flying', `frame ${i}`);
+  }
+  assert.ok(hand.drawn().x > 1015);
 });

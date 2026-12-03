@@ -93,11 +93,11 @@ export class WorldScene extends Phaser.Scene {
     if (!hand || !toy || !this.connection.ready || this.ui.captured || this.grabPointer !== undefined) return;
     if (!pointer.wasTouch && pointer.button !== 0) return;
     const at = this.view.toyPointAt(pointer.x, pointer.y);
-    if (!hand.canGrab(at, toy, this.prediction.position, pointer.wasTouch)) return;
+    if (!hand.canGrab(at, toy, pointer.wasTouch)) return;
     hand.grab(toy, performance.now());
     this.grabPointer = pointer.id;
     this.view.setGrabbable(false);
-    this.prediction.sendAfterInputs('grab');
+    this.connection.send({ type: 'grab' });
   }
 
   private pointerMove(pointer: Phaser.Input.Pointer): void {
@@ -118,21 +118,19 @@ export class WorldScene extends Phaser.Scene {
     this.grabPointer = undefined;
     if (this.hand?.state !== 'holding') return;
     const now = performance.now();
-    if (this.pointer && !still) {
-      this.hand.move(this.view.toyPointAt(this.pointer.x, this.pointer.y), this.prediction.position, now);
-    }
+    if (this.pointer && !still) this.hand.move(this.view.toyPointAt(this.pointer.x, this.pointer.y), now);
     const toss = this.hand.release(now, still);
-    if (this.connection.ready) this.prediction.sendThrow(toss);
+    if (this.connection.ready) this.connection.send({ type: 'throw', ...toss });
   }
 
   /** Carry the held toy along with the pointer and tell the server; play out a throw. */
-  private updateHand(pose: { x: number; y: number }, delta: number): void {
+  private updateHand(delta: number): void {
     const hand = this.toyHand();
     if (!hand) return;
     if (hand.state === 'holding' && this.ui.captured) this.letGo(true);
     const now = performance.now();
     if (hand.state === 'holding' && this.pointer) {
-      hand.move(this.view.toyPointAt(this.pointer.x, this.pointer.y), pose, now);
+      hand.move(this.view.toyPointAt(this.pointer.x, this.pointer.y), now);
       const held = hand.hold(now);
       if (held) this.connection.send({ type: 'hold', ...held });
     }
@@ -140,7 +138,7 @@ export class WorldScene extends Phaser.Scene {
     this.view.renderToy(delta, hand.drawn());
     const toy = this.view.shownToy;
     const hovering = !!this.pointer && !this.pointer.touch && !!toy && !this.ui.captured
-      && hand.canGrab(this.view.toyPointAt(this.pointer.x, this.pointer.y), toy, pose, false);
+      && hand.canGrab(this.view.toyPointAt(this.pointer.x, this.pointer.y), toy, false);
     this.view.setGrabbable(hovering);
   }
 
@@ -161,7 +159,7 @@ export class WorldScene extends Phaser.Scene {
     this.view.renderPlayers(this.players, this.connection.side!, pose, this.controls.direction(), delta);
     // The camera first: the held toy is placed from where the pointer is in the world.
     this.view.followPlayer(pose.x);
-    this.updateHand(pose, delta);
+    this.updateHand(delta);
     this.view.cutBubbles(this.ui.chat.render(this.view.bubbleAnchors(this.connection.side!)));
     const anchor = this.ui.noticeAnchor;
     if (anchor) {

@@ -2,8 +2,7 @@
 
 from dataclasses import dataclass
 
-# Where it starts: on the ground by the left house, between it and the mailbox, in
-# reach of a player standing at home.
+# Where it starts: on the ground by the left house, between it and the mailbox.
 START_OFFSET = 48
 # Its spin frames, a full turn in eight. Lying flat, it shows one of these two.
 FRAMES = 8
