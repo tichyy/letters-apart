@@ -112,6 +112,13 @@
         71.4% { background-image: var(--dog-jump-6); }
         85.7%, 100% { background-image: var(--dog-jump-7); }
       }
+      /* The game failed to load (start.ts): the dog rests, and a note says what to do. */
+      #loader[data-failed] .dog { animation: none; background-image: var(--dog-idle-1); }
+      #loader .note {
+        position: absolute; left: 16px; right: 16px; top: calc(50% + 88px); margin: 0;
+        font-family: 'GameFont', monospace; font-size: calc(16 * var(--font-pixel, 2px));
+        line-height: 1.25; text-align: center; color: #fff1d6; text-shadow: 2px 2px 0 #132d32;
+      }
       /* Reduced motion: a resting dog with its toy on the ground, fading away. */
       @media (prefers-reduced-motion: reduce) {
         #loader .stage { animation: none; }
