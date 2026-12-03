@@ -148,6 +148,8 @@ class Dog:
         self.chase_in = REACTION_DELAY
         self.sitting = False
         self.crouch = 0
+        # Busy now: a greeting that was due is not saved up for the end of the game.
+        self.greet_in = None
 
     def update(
         self,
@@ -185,12 +187,17 @@ class Dog:
             # Running to or from the toy, it faces where it runs.
             self.flip_x = self.velocity < 0
             self.turn_reaction = 0
-            return
-        look_left = look_x < self.x
-        self.turn_reaction = self.turn_reaction + dt if look_left != self.flip_x else 0
-        if self.turn_reaction >= REACTION_DELAY:
-            self.flip_x = look_left
-            self.turn_reaction = 0
+        else:
+            look_left = look_x < self.x
+            self.turn_reaction = (
+                self.turn_reaction + dt if look_left != self.flip_x else 0
+            )
+            if self.turn_reaction >= REACTION_DELAY:
+                self.flip_x = look_left
+                self.turn_reaction = 0
+        # Only now, facing where it will be drawn facing, is its mouth where it is.
+        if errand and errand.toy.holder == DOG:
+            self.carry(errand.toy)
 
     def follow(
         self,
@@ -277,17 +284,18 @@ class Dog:
                 side = 1 if landing >= self.x else -1
                 self.run_to(landing - side * MOUTH, dt)
                 return landing
-            # On the ground: run at it flat out and scoop it up on the way past.
+            # On the ground: run at it flat out and scoop it up on the way past;
+            # anywhere from under its chest to just past its mouth will do. Behind
+            # it, it turns round first.
             side = 1 if toy.x >= self.x else -1
-            mouth_before = self.x + side * MOUTH
+            before = self.x
             self.run_through(side, dt)
-            mouth = self.x + side * MOUTH
-            low, high = sorted((mouth_before, mouth))
-            if low - PICKUP <= toy.x <= high + PICKUP:
+            facing = (1 if self.velocity > 0 else -1) if self.moving else side
+            reach = sorted((before, self.x + side * MOUTH))
+            if facing == side and reach[0] - PICKUP <= toy.x <= reach[1] + PICKUP:
                 toy.holder = DOG
                 toy.vx = toy.vy = 0
                 self.mode = RETURN
-                self.carry(toy)
             return toy.x
         if self.mode == RETURN:
             # To the thrower; if they left, to its owner; if everyone left, it drops it.
@@ -308,7 +316,6 @@ class Dog:
                 DROP_DISTANCE if self.x >= player_x else -DROP_DISTANCE
             )
             arrived = self.run_to(stop_at, dt)
-            self.carry(toy)
             if arrived:
                 self.drop(toy)
                 self.mode = WAIT_MODE
@@ -379,13 +386,14 @@ class Dog:
         toy.y = min(0.0, self.y + MOUTH_HEIGHT)
 
     def drop(self, toy: Toy) -> None:
-        """Let the toy fall from its mouth."""
+        """Let the toy fall from its mouth, where it was carried last step."""
         if toy.holder == DOG:
             toy.release()
 
     def stop_fetching(self) -> None:
         self.mode = FOLLOW
         self.fetching_for = None
+        self.greet_in = None
         self.waiting = self.following = self.sitting = False
         self.reaction = self.sit_reaction = 0
         self.velocity = 0

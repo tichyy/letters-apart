@@ -35,6 +35,8 @@ export class ToyHand {
   // which stops at the ground while the hand sweeps on into it.
   private samples: { t: number; x: number; y: number }[] = [];
   private confirmed = false;
+  // Grabs made so far: an answer to an earlier one says nothing about this one.
+  private grabs = 0;
   private sent?: { t: number; x: number; y: number };
   private accumulator = 0;
   private settledMs = 0;
@@ -48,17 +50,19 @@ export class ToyHand {
     return Math.hypot(pointer.x - toy.x, pointer.y - toy.y) <= hit;
   }
 
-  grab(toy: ToyPoint, now: number): void {
+  /** Take the toy; returns this grab's id, for the server's answer to name. */
+  grab(toy: ToyPoint, now: number): number {
     this.state = 'holding';
     this.confirmed = false;
     this.position = { x: toy.x, y: toy.y };
     this.samples = [{ t: now, x: toy.x, y: toy.y }];
     this.sent = undefined;
+    return ++this.grabs;
   }
 
-  /** The server's answer to a grab. */
-  confirm(ok: boolean): void {
-    if (this.state !== 'holding') return;
+  /** The server's answer to grab `id`. */
+  confirm(ok: boolean, id?: number): void {
+    if (this.state !== 'holding' || id !== this.grabs) return;
     if (ok) this.confirmed = true;
     else this.state = 'free';
   }
@@ -119,19 +123,24 @@ export class ToyHand {
     if (toyResting(this.motion)) this.settledMs += deltaMs;
   }
 
-  /** The server's newest toy: let go of ours when it says so, or once both agree. */
+  /** The server's newest toy: once it has granted our grab, it says if we lost it. */
   observe(toy: Toy): void {
-    if (this.state === 'holding') {
-      // Before the server answers our grab it still shows the toy free.
-      if (this.confirmed && toy.holder !== this.side) this.state = 'free';
-    } else if (this.state === 'flying' && this.motion) {
-      // Until the server has our throw it still shows the toy in our hand: carry on.
-      if (toy.holder && toy.holder !== this.side) {
-        this.state = 'free';
-      } else if (toyResting(this.motion)) {
-        const agree = toy.y === 0 && Math.abs(toy.x - this.motion.x) < 0.5;
-        if (agree || this.settledMs >= handSettleMs) this.state = 'free';
-      }
+    // Before the server answers our grab it still shows the toy free.
+    if (this.state === 'holding' && this.confirmed && toy.holder !== this.side) this.state = 'free';
+  }
+
+  /**
+   * The server's toy as it is drawn, a few steps behind its newest: hand our throw
+   * over to it once it has caught up, so the end of the flight doesn't play twice.
+   */
+  settle(toy: Toy): void {
+    if (this.state !== 'flying' || !this.motion) return;
+    // Until the server has our throw it still shows the toy in our hand: carry on.
+    if (toy.holder && toy.holder !== this.side) {
+      this.state = 'free';
+    } else if (toyResting(this.motion)) {
+      const agree = toy.holder === null && toy.y === 0 && Math.abs(toy.x - this.motion.x) < 0.5;
+      if (agree || this.settledMs >= handSettleMs) this.state = 'free';
     }
   }
 

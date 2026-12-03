@@ -92,16 +92,15 @@ test('holds go out at most 30 times a second, and once a second while still', ()
 
 test('a refused grab, or the server giving the toy to someone else, frees the hand', () => {
   const refused = new ToyHand('left');
-  refused.grab(toyAt(1000), 0);
-  refused.confirm(false);
+  refused.confirm(false, refused.grab(toyAt(1000), 0));
   assert.equal(refused.state, 'free');
   assert.equal(refused.drawn(), undefined);
 
   const hand = new ToyHand('left');
-  hand.grab(toyAt(1000), 0);
+  const id = hand.grab(toyAt(1000), 0);
   hand.observe({ x: 1000, y: 0, frame: 1, step: 1, holder: null }); // Not answered yet.
   assert.equal(hand.state, 'holding');
-  hand.confirm(true);
+  hand.confirm(true, id);
   hand.observe({ x: 1000, y: 0, frame: 3, step: 2, holder: 'left' });
   assert.equal(hand.state, 'holding');
   hand.observe({ x: 1000, y: 0, frame: 1, step: 3, holder: null }); // Dropped by the server.
@@ -124,9 +123,9 @@ test('a throw plays out as the server will, then hands over once both agree', ()
   // Until it settles, and a moment more: well within the time it waits to agree.
   while (!(motion.y === 0 && motion.vx === 0 && motion.vy === 0)) hand.advance(step), motion = stepToy(motion);
   for (let i = 0; i < 10; i++) hand.advance(step);
-  hand.observe({ x: motion.x + 30, y: 0, frame: 1, step: 900, holder: null });
+  hand.settle({ x: motion.x + 30, y: 0, frame: 1, step: 900, holder: null });
   assert.equal(hand.state, 'flying'); // Still differs: wait.
-  hand.observe({ x: motion.x, y: 0, frame: 1, step: 901, holder: null });
+  hand.settle({ x: motion.x, y: 0, frame: 1, step: 901, holder: null });
   assert.equal(hand.state, 'free');
 });
 
@@ -135,14 +134,14 @@ test('a throw that never agrees hands over anyway, and a catch mid-flight hands 
   hand.grab(toyAt(1000, -30), 0);
   hand.release(0);
   for (let i = 0; i < 200; i++) hand.advance(step);
-  hand.observe({ x: 5, y: 0, frame: 1, step: 1, holder: null });
+  hand.settle({ x: 5, y: 0, frame: 1, step: 1, holder: null });
   assert.equal(hand.state, 'free');
 
   const caught = new ToyHand('left');
   caught.grab(toyAt(1000, -30), 0);
   caught.release(0);
   caught.advance(step);
-  caught.observe({ x: 1000, y: -20, frame: 3, step: 2, holder: 'right' });
+  caught.settle({ x: 1000, y: -20, frame: 3, step: 2, holder: 'right' });
   assert.equal(caught.state, 'free');
 });
 
@@ -158,8 +157,7 @@ test('a flick down into the ground still throws at the speed of the hand', () =>
 
 test('after a throw, the server still showing it in our hand does not cut the flight short', () => {
   const hand = new ToyHand('left');
-  hand.grab(toyAt(1000, -30), 0);
-  hand.confirm(true);
+  hand.confirm(true, hand.grab(toyAt(1000, -30), 0));
   hand.move({ x: 1000, y: -30 }, 0);
   hand.move({ x: 1010, y: -36 }, step);
   hand.release(step);
@@ -167,7 +165,57 @@ test('after a throw, the server still showing it in our hand does not cut the fl
     hand.advance(step);
     // The server hasn't had the throw yet: it shows the toy held where we let go.
     hand.observe({ x: 1010, y: -36, frame: 3, step: i, holder: 'left' });
+    hand.settle({ x: 1010, y: -36, frame: 3, step: i, holder: 'left' });
     assert.equal(hand.state, 'flying', `frame ${i}`);
   }
   assert.ok(hand.drawn().x > 1015);
+});
+
+test('a throw hands over only once the toy as drawn has landed, not the newest one', () => {
+  // The server's toy is drawn steps behind its newest state. Handing over on the
+  // newest replayed the end of the landing and jumped the toy back.
+  const hand = new ToyHand('left');
+  hand.confirm(true, hand.grab(toyAt(1000, -30), 0));
+  hand.move({ x: 1000, y: -30 }, 0);
+  hand.move({ x: 1010, y: -36 }, step);
+  const toss = hand.release(step);
+  const flight = [{ ...toss, spin: 3 }];
+  while (!(flight.at(-1).y === 0 && flight.at(-1).vx === 0 && flight.at(-1).vy === 0)) flight.push(stepToy(flight.at(-1)));
+  const rest = flight.at(-1);
+  for (let i = 0; i < flight.length; i++) hand.advance(step);
+  const lag = 8;
+  const newest = { x: rest.x, y: 0, frame: 1, step: flight.length, holder: null };
+  hand.observe(newest);
+  const drawn = flight.at(-1 - lag);
+  hand.settle({ x: drawn.x, y: drawn.y, frame: 1, step: flight.length - lag, holder: null });
+  assert.equal(hand.state, 'flying');
+  hand.settle(newest);
+  assert.equal(hand.state, 'free');
+});
+
+test('a dropped toy the server still shows in our hand is not handed over yet', () => {
+  const hand = new ToyHand('left');
+  hand.confirm(true, hand.grab(toyAt(1000, 0), 0));
+  hand.release(10, true);
+  hand.advance(step);
+  hand.settle({ x: 1000, y: 0, frame: 3, step: 1, holder: 'left' });
+  assert.equal(hand.state, 'flying');
+  hand.settle({ x: 1000, y: 0, frame: 1, step: 2, holder: null });
+  assert.equal(hand.state, 'free');
+});
+
+test('an answer to an earlier grab does not confirm a quick grab after it', () => {
+  const hand = new ToyHand('left');
+  const first = hand.grab(toyAt(1000), 0);
+  hand.release(10, true);
+  const second = hand.grab(toyAt(1000), 20);
+  hand.confirm(true, first);
+  // A state from before the second grab reached the server: still ours to hold.
+  hand.observe({ x: 1000, y: 0, frame: 1, step: 5, holder: null });
+  assert.equal(hand.state, 'holding');
+  hand.confirm(false, first);
+  assert.equal(hand.state, 'holding');
+  hand.confirm(true, second);
+  hand.observe({ x: 1000, y: 0, frame: 3, step: 6, holder: 'left' });
+  assert.equal(hand.state, 'holding');
 });

@@ -54,7 +54,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   receive(message: Message): void {
-    if (message.type === 'grabbed') this.hand?.confirm(message.ok);
+    if (message.type === 'grabbed') this.hand?.confirm(message.ok, message.id);
     if (message.type !== 'welcome' && message.type !== 'state') return;
     this.toyHand()?.observe(message.toy);
     this.players = message.players;
@@ -94,10 +94,10 @@ export class WorldScene extends Phaser.Scene {
     if (!pointer.wasTouch && pointer.button !== 0) return;
     const at = this.view.toyPointAt(pointer.x, pointer.y);
     if (!hand.canGrab(at, toy, pointer.wasTouch)) return;
-    hand.grab(toy, performance.now());
+    const id = hand.grab(toy, performance.now());
     this.grabPointer = pointer.id;
     this.view.setGrabbable(false);
-    this.connection.send({ type: 'grab' });
+    this.connection.send({ type: 'grab', id });
   }
 
   private pointerMove(pointer: Phaser.Input.Pointer): void {
@@ -135,7 +135,9 @@ export class WorldScene extends Phaser.Scene {
       if (held) this.connection.send({ type: 'hold', ...held });
     }
     hand.advance(delta);
-    this.view.renderToy(delta, hand.drawn());
+    const played = this.view.playToy(delta);
+    if (played) hand.settle(played);
+    this.view.renderToy(hand.drawn() ?? played);
     const toy = this.view.shownToy;
     const hovering = !!this.pointer && !this.pointer.touch && !!toy && !this.ui.captured
       && hand.canGrab(this.view.toyPointAt(this.pointer.x, this.pointer.y), toy, false);

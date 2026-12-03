@@ -261,14 +261,18 @@ export class WorldView {
     this.toyPlayback.push(toy, reset);
   }
 
+  /** Move the server's toy along its playback; the state to draw, once there is one. */
+  playToy(delta: number): Toy | undefined {
+    return this.toyPlayback.ready ? this.toyPlayback.advance(Math.min(delta, 100)) : undefined;
+  }
+
   /**
    * Draw the toy: where this player's hand has it, if it does (`holder` is then
-   * them while they hold it), or else where the server had it.
+   * them while they hold it), or else where the server's playback has it.
    */
-  renderToy(delta: number, hand?: { x: number; y: number; frame: number; holder: Side | null }): void {
-    if (!this.toyPlayback.ready) return;
-    const played = this.toyPlayback.advance(Math.min(delta, 100));
-    const { x, y, frame, holder } = hand ?? played;
+  renderToy(toy?: { x: number; y: number; frame: number; holder: Side | 'dog' | null }): void {
+    if (!toy) return;
+    const { x, y, frame, holder } = toy;
     this.toyShown = { x, y, holder };
     if (holder === 'dog') {
       // In its mouth, drawn with the dog wherever the dog is drawn, from art made to

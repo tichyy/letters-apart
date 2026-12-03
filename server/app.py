@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from .access import SESSION_SIDE, Access, AccessMiddleware, game_preloads, page_headers
-from .game import QUIET, SIDES, Game, Peer
+from .game import SIDES, Game, Peer
 from .image_routes import ImageService
 from .image_routes import router as image_router
 from .images import ImageStorage, LocalImageStorage
@@ -171,12 +171,8 @@ def create_app(
                 # Everything but movement may touch the database on the game's
                 # thread, so it is budgeted (Peer.allow).
                 if not peer.allow(message.get("type")):
-                    if message.get("type") in QUIET:
-                        continue
-                    response = {"type": "error", "message": "Slow down a little."}
-                    if isinstance(message.get("requestId"), str):
-                        response["requestId"] = message["requestId"]
-                    peer.send(response)
+                    if refused := game.refuse(side, message):
+                        peer.send(refused)
                     continue
                 response = game.respond(side, message, peer.token)
                 if response:

@@ -35,13 +35,19 @@ DRAFT_BURST = 30
 # A held toy's position, sent about 30 times a second while it moves.
 HOLD_RATE = 40
 HOLD_BURST = 40
+# Grabs and throws: each is one press of a button, but quick clicking adds up.
+TOY_RATE = 10
+TOY_BURST = 20
 # Message kinds with a budget of their own: (rate, burst). Every other kind but
 # movement shares the general one.
 BUDGETS = {
     "say": (CHAT_RATE, CHAT_BURST),
     "draft": (DRAFT_RATE, DRAFT_BURST),
     "hold": (HOLD_RATE, HOLD_BURST),
+    "toy": (TOY_RATE, TOY_BURST),
 }
+# Kinds that share a budget of their own.
+BUDGET_OF = {"grab": "toy", "throw": "toy"}
 # Over budget, these are dropped without a reply: the next draft repeats the whole
 # text, the next hold the whole position.
 QUIET = ("draft", "hold")
@@ -159,7 +165,9 @@ class Peer:
             return True
         # Anything else, malformed types included, spends the general budget; the
         # handler then answers an unknown type with an error.
-        bucket = self.budgets.get(kind) if isinstance(kind, str) else None
+        bucket = (
+            self.budgets.get(BUDGET_OF.get(kind, kind)) if isinstance(kind, str) else None
+        )
         return (bucket or self.budget).take()
 
     async def write(self) -> None:
@@ -361,7 +369,26 @@ class Game:
         ok = toy.holder in (None, side)
         if ok and toy.holder is None:
             toy.grab(side)
-        return {"type": "grabbed", "ok": ok}
+        return grabbed(message, ok)
+
+    def refuse(self, side: str, message: dict) -> dict | None:
+        """The answer to a message over its budget, if it gets one."""
+        kind = message.get("type")
+        if kind in QUIET:
+            return None
+        if kind == "grab":
+            # The hand waits for an answer: no, so it lets go.
+            return grabbed(message, False)
+        if kind == "throw":
+            # The hand has let go already: drop it where it is rather than leave it
+            # stuck in a hand that no longer holds it.
+            if self.toy.holder == side:
+                self.toy.release()
+            return None
+        response = {"type": "error", "message": "Slow down a little."}
+        if isinstance(message.get("requestId"), str):
+            response["requestId"] = message["requestId"]
+        return response
 
     def hold(self, side: str, message: dict, _token: str | None) -> None:
         if self.toy.holder != side:
@@ -652,6 +679,15 @@ def chat_text(message: dict) -> str:
     if not isinstance(text, str) or len(text) > MAX_RAW_LENGTH:
         raise ValueError("Invalid chat message.")
     return clean(text)
+
+
+def grabbed(message: dict, ok: bool) -> dict:
+    """The answer to a grab, naming the grab it answers if it was given an id."""
+    response = {"type": "grabbed", "ok": ok}
+    grab_id = message.get("id")
+    if type(grab_id) is int:
+        response["id"] = grab_id
+    return response
 
 
 def numbers(message: dict, *keys: str) -> tuple[float, ...]:
