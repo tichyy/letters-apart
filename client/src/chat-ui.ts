@@ -22,8 +22,6 @@ export interface BubbleHole {
   art: HTMLCanvasElement;
   left: number;
   top: number;
-  /** The player's own bubble, which nothing in the world may cover. */
-  own: boolean;
 }
 
 interface BubbleParts {
@@ -215,7 +213,7 @@ export class ChatUI {
       element.style.top = `${top}px`;
       const box = boxes[side]!;
       this.paint(side, placement.tail, Math.round(box.width * ratio), Math.round(box.height * ratio), unit);
-      holes.push({ art, left: bounds.left + left, top: bounds.top + top, own: side === this.side });
+      holes.push({ art, left: bounds.left + left, top: bounds.top + top });
     }
     return holes;
   }

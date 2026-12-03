@@ -29,8 +29,7 @@ function bubbleView() {
   });
   view.sprites.set('left', { x: 100, y: 300 });
   view.sprites.set('right', { x: 300, y: 300 });
-  view.partnerCutout = { holes: [] };
-  view.ownCutout = { holes: [] };
+  view.bubbleCutout = { holes: [] };
   return { view, reads: () => reads };
 }
 
@@ -38,24 +37,23 @@ test('bubbles are cut out at their place on the canvas, in device pixels', () =>
   const { view } = bubbleView();
   view.bubbleAnchors('left');
   const art = {};
-  view.cutBubbles([{ art, left: 110, top: 70, own: false }]);
-  assert.deepEqual(view.partnerCutout.holes, [{ art, x: 200, y: 100 }]);
+  view.cutBubbles([{ art, left: 110, top: 70 }]);
+  assert.deepEqual(view.bubbleCutout.holes, [{ art, x: 200, y: 100 }]);
 });
 
-test('your own bubble is cut above the whole world, the partner\'s under the foreground', () => {
+test('both bubbles are cut out together', () => {
   const { view } = bubbleView();
   view.bubbleAnchors('left');
   const own = {}, partner = {};
-  view.cutBubbles([{ art: own, left: 10, top: 20, own: true }, { art: partner, left: 60, top: 20, own: false }]);
-  assert.deepEqual(view.ownCutout.holes, [{ art: own, x: 0, y: 0 }]);
-  assert.deepEqual(view.partnerCutout.holes, [{ art: partner, x: 100, y: 0 }]);
+  view.cutBubbles([{ art: own, left: 10, top: 20 }, { art: partner, left: 60, top: 20 }]);
+  assert.deepEqual(view.bubbleCutout.holes, [{ art: own, x: 0, y: 0 }, { art: partner, x: 100, y: 0 }]);
 });
 
 test('cutting reuses the canvas place read for the anchors: no second layout per frame', () => {
   const { view, reads } = bubbleView();
   for (let frame = 0; frame < 3; frame++) {
     view.bubbleAnchors('left');
-    view.cutBubbles([{ art: {}, left: 50, top: 50, own: true }]);
+    view.cutBubbles([{ art: {}, left: 50, top: 50 }]);
   }
   assert.equal(reads(), 3);
 });
@@ -63,8 +61,7 @@ test('cutting reuses the canvas place read for the anchors: no second layout per
 test('bubbles that go away stop being cut out', () => {
   const { view } = bubbleView();
   view.bubbleAnchors('left');
-  view.cutBubbles([{ art: {}, left: 50, top: 50, own: true }, { art: {}, left: 50, top: 50, own: false }]);
+  view.cutBubbles([{ art: {}, left: 50, top: 50 }, { art: {}, left: 60, top: 50 }]);
   view.cutBubbles([]);
-  assert.deepEqual(view.ownCutout.holes, []);
-  assert.deepEqual(view.partnerCutout.holes, []);
+  assert.deepEqual(view.bubbleCutout.holes, []);
 });

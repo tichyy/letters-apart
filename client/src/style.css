@@ -72,8 +72,8 @@ button:disabled { opacity: 0.6; cursor: var(--cursor-pointer); }
 /* Speech bubbles: bubble-art.ts draws each one, a soft uneven box with its tail, into its
    canvas, in art pixels the size of the characters'. chat-ui.ts places each bubble
    so its tail's tip is just over a head, and opens it to the side with room. They sit
-   behind the game, which shows them through holes: the partner's under the foreground,
-   your own over everything (world-view.ts). */
+   behind the game, which shows them through holes over the whole world, foreground
+   included (world-view.ts). */
 .chat-bubble {
   position: absolute;
   width: max-content; max-width: min(calc(120 * var(--font-pixel)), calc(100% - 16px));

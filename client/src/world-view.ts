@@ -25,9 +25,8 @@ const dogRestFrameRate = 8 / 3;
 
 /**
  * Speech bubbles are HTML behind the game's canvas. This cuts each one's shape out of
- * what is drawn so far, at its depth: the partner's over the characters and under the
- * foreground trees, which then draw over it as if it were in the world; your own over
- * everything, so what you type is never hidden.
+ * what is drawn so far, at its depth: over the whole world, foreground included, so
+ * nothing in it ever hides what is said.
  */
 class BubbleCutout extends Phaser.GameObjects.Extern {
   /** In canvas pixels. */
@@ -57,8 +56,7 @@ export class WorldView {
   // Speed is the share of camera movement; drift is the layer's own movement, in world units per second.
   private scenery: { layer: RepeatingLayer; speed: number; drift: number }[] = [];
   private cursorLayout = '';
-  private partnerCutout!: BubbleCutout;
-  private ownCutout!: BubbleCutout;
+  private bubbleCutout!: BubbleCutout;
   /** The canvas's place on the page, read by bubbleAnchors before the chat lays out. */
   private bubbleCanvas?: DOMRect;
 
@@ -135,9 +133,8 @@ export class WorldView {
     this.dog = this.scene.add.sprite(world.desks.left - 52, groundY, 'sprites', 'dog-idle-1')
       .setOrigin(0.5, 1).setScale(2).setDepth(5).setAlpha(0.35).play('dog-idle');
 
-    // Characters are at depth 5, the foreground trees at 6, the soil (the topmost) at 9.
-    this.partnerCutout = this.scene.add.existing(new BubbleCutout(this.scene)).setDepth(5.5);
-    this.ownCutout = this.scene.add.existing(new BubbleCutout(this.scene)).setDepth(10);
+    // Over the soil, the topmost layer (depth 9).
+    this.bubbleCutout = this.scene.add.existing(new BubbleCutout(this.scene)).setDepth(10);
 
     const viewport = new Viewport(this.scene, layout => this.resize(layout, playerX()));
     this.scene.events.once(Phaser.Scenes.Events.SHUTDOWN, viewport.attach());
@@ -222,18 +219,15 @@ export class WorldView {
 
   /** Where to show the speech bubbles through the world, from their place on the page. */
   cutBubbles(holes: BubbleHole[]): void {
-    this.partnerCutout.holes = [];
-    this.ownCutout.holes = [];
+    this.bubbleCutout.holes = [];
     // Bubbles show only at anchors, so bubbleAnchors read the canvas this frame: reading
     // it again here, after the chat moved its bubbles, would lay the page out twice.
     const canvas = this.bubbleCanvas;
     if (!holes.length || !canvas) return;
     const scale = this.scene.scale.width / canvas.width;
-    for (const { art, left, top, own } of holes) {
-      (own ? this.ownCutout : this.partnerCutout).holes.push({
-        art, x: Math.round((left - canvas.left) * scale), y: Math.round((top - canvas.top) * scale),
-      });
-    }
+    this.bubbleCutout.holes = holes.map(({ art, left, top }) => ({
+      art, x: Math.round((left - canvas.left) * scale), y: Math.round((top - canvas.top) * scale),
+    }));
   }
 
   /** World units to CSS pixels on the page, given the canvas's place on it. */
