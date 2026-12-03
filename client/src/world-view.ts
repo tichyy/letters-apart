@@ -23,13 +23,13 @@ const soilBottom = soilTop + 2 * 36 + 12;
 // Both two-frame rest animations match the character's 750 ms idle cycle.
 const dogRestFrameRate = 8 / 3;
 // The toy's art is centred at (6, 16) of its frame. Lying flat, its bottom row is
-// 2 art pixels below that: 4 world units at its scale of 2.
-const toyLift = 4;
+// 2 art pixels below that: 4 world units at its scale of 2. It lies 4 units higher
+// still, in the grass rather than under it: half hidden by the tufts, like feet.
+const toyLift = 8;
 const toyOrigin = { x: 6 / 32, y: 16 / 32 };
-// The toy is too small to tuck into the grass like feet: there, it would vanish.
-// Lying on the ground, it is in front of the grass (8), under the soil (9). In the
-// air, over everything but speech bubbles, so it never vanishes behind a tree.
-const toyDepth = 8.5;
+// Lying on the ground, it is behind the grass (8), in front of the trees (6). In
+// the air, over everything but speech bubbles, so it never vanishes behind a tree.
+const toyDepth = 7.5;
 const toyFlyingDepth = 9.5;
 
 /**
