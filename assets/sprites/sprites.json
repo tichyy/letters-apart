@@ -1979,6 +1979,166 @@
     "y": 0
    },
    "trimmed": false
+  },
+  "toy-1": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 231,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-2": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 264,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-3": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 297,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-4": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 330,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-5": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 363,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-6": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 396,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-7": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 429,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  "toy-8": {
+   "frame": {
+    "h": 32,
+    "w": 32,
+    "x": 462,
+    "y": 760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 32,
+    "w": 32
+   },
+   "spriteSourceSize": {
+    "h": 32,
+    "w": 32,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
   }
  },
  "meta": {

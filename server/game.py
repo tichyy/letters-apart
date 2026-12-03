@@ -16,6 +16,7 @@ from fastapi import WebSocket
 
 from .chat import MAX_RAW_LENGTH, Chat, clean
 from .dog import Dog
+from .toy import Toy
 from .images import IMAGE_ID
 from .store import Store, session_owner
 
@@ -42,9 +43,9 @@ QUIET = ("draft",)
 MAX_BUFFERED_INPUTS = 2 * WORLD["tickRate"]
 # /healthz fails when no tick has completed successfully within this many seconds.
 HEALTHY_WITHIN = 1.0
-# The dog steps at the tick rate by wall time; after a stall it catches up at most this
-# many steps rather than racing through the backlog.
-MAX_DOG_CATCH_UP = 6
+# The dog and its toy step at the tick rate by wall time; after a stall they catch up
+# at most this many steps rather than racing through the backlog.
+MAX_WORLD_CATCH_UP = 6
 # Whose dog it is.
 DOG_OWNER = "left"
 # Interactions wait for the movement sent before them, so they use the position the
@@ -198,7 +199,8 @@ class Game:
         }
         self.peers: dict[str, Peer] = {}
         self.dog = Dog.behind(WORLD, WORLD["desks"][DOG_OWNER], self.players[DOG_OWNER].facing)
-        self.dog_credit = 0.0
+        self.toy = Toy.at_start(WORLD)
+        self.world_credit = 0.0
         self.mail = {side: store.summary(side) for side in SIDES}
         self.last_tick: float | None = None
         self.last_error = -math.inf
@@ -237,6 +239,7 @@ class Game:
                 for p in self.players.values()
             ],
             "dog": self.dog.snapshot(),
+            "toy": self.toy.snapshot(),
         }
 
     def step(self, seconds: float = 1 / WORLD["tickRate"]) -> None:
@@ -268,15 +271,17 @@ class Game:
                 ):
                     player.credit -= 1
                     move(player, 0, False)
-        self.step_dog(seconds)
+        self.step_world(seconds)
 
-    def step_dog(self, seconds: float) -> None:
-        self.dog_credit = min(
-            MAX_DOG_CATCH_UP, self.dog_credit + seconds * WORLD["tickRate"]
+    def step_world(self, seconds: float) -> None:
+        """Advance the dog and its toy, which run on the clock, not on inputs."""
+        self.world_credit = min(
+            MAX_WORLD_CATCH_UP, self.world_credit + seconds * WORLD["tickRate"]
         )
         owner = self.players[DOG_OWNER]
-        while self.dog_credit >= 1 - 1e-9:
-            self.dog_credit -= 1
+        while self.world_credit >= 1 - 1e-9:
+            self.world_credit -= 1
+            self.toy.update(1 / WORLD["tickRate"])
             self.dog.update(
                 owner.x,
                 owner.facing if owner.moving else 0,

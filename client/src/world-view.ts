@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import world from '../../world.json';
-import type { Direction, Dog, Motion, Player, Side } from './protocol';
+import type { Direction, Dog, Motion, Player, Side, Toy } from './protocol';
 import { createRepeatingLayer, type RepeatingLayer } from './repeating-layer';
 import { Viewport, type ViewLayout } from './viewport';
-import { DogPlayback, dogJumpSpeed } from './dog-playback';
+import { StepPlayback } from './step-playback';
 import { PartnerPlayback } from './partner-playback';
 import { backgroundArt, cursorArt } from './art';
 import type { BubbleAnchor, BubbleHole } from './chat-ui';
@@ -22,6 +22,16 @@ const soilTop = 55;
 const soilBottom = soilTop + 2 * 36 + 12;
 // Both two-frame rest animations match the character's 750 ms idle cycle.
 const dogRestFrameRate = 8 / 3;
+// The dog's jump frames are picked from where it is in its arc.
+const dogJumpSpeed = world.jumpSpeed * 0.85;
+// The toy's art is centred at (6, 16) of its frame. Lying flat, its bottom row is
+// 2 art pixels below that: 4 world units at its scale of 2.
+const toyLift = 4;
+// The toy is too small to tuck into the grass like feet: there, it would vanish.
+// Lying on the ground, it is in front of the grass (8), under the soil (9). In the
+// air, over everything but speech bubbles, so it never vanishes behind a tree.
+const toyDepth = 8.5;
+const toyFlyingDepth = 9.5;
 
 /**
  * Speech bubbles are HTML behind the game's canvas. This cuts each one's shape out of
@@ -48,7 +58,9 @@ export class WorldView {
   private sprites = new Map<Side, Phaser.GameObjects.Sprite>();
   private mailboxes = new Map<Side, Phaser.GameObjects.Sprite>();
   private dog!: Phaser.GameObjects.Sprite;
-  private dogPlayback = new DogPlayback();
+  private dogPlayback = new StepPlayback<Dog>(['x', 'y', 'vy', 'landingTicks']);
+  private toy!: Phaser.GameObjects.Sprite;
+  private toyPlayback = new StepPlayback<Toy>(['x', 'y']);
   private dogX?: number;
   private partner = new PartnerPlayback();
   private background!: Phaser.GameObjects.Image;
@@ -132,6 +144,9 @@ export class WorldView {
     }
     this.dog = this.scene.add.sprite(world.desks.left - 52, groundY, 'sprites', 'dog-idle-1')
       .setOrigin(0.5, 1).setScale(2).setDepth(5).setAlpha(0.35).play('dog-idle');
+    // Hidden until the server says where it is.
+    this.toy = this.scene.add.sprite(0, groundY, 'sprites', 'toy-2')
+      .setOrigin(6 / 32, 16 / 32).setScale(2).setDepth(toyDepth).setVisible(false);
 
     // Over the soil, the topmost layer (depth 9).
     this.bubbleCutout = this.scene.add.existing(new BubbleCutout(this.scene)).setDepth(10);
@@ -239,8 +254,19 @@ export class WorldView {
     };
   }
 
-  recordDog(dog: Dog, reset: boolean): void {
+  recordWorld(dog: Dog, toy: Toy, reset: boolean): void {
     this.dogPlayback.push(dog, reset);
+    this.toyPlayback.push(toy, reset);
+  }
+
+  renderToy(delta: number): void {
+    if (!this.toyPlayback.ready) return;
+    const { x, y, frame } = this.toyPlayback.advance(Math.min(delta, 100));
+    const zoom = this.scene.cameras.main.zoom;
+    this.toy.setFrame(`toy-${frame + 1}`)
+      .setPosition(snapToGrid(x, zoom), snapToGrid(groundY - toyLift + y, zoom))
+      .setDepth(y < 0 ? toyFlyingDepth : toyDepth)
+      .setVisible(true);
   }
 
   recordPartner(player: Player, reset: boolean): void {

@@ -41,7 +41,7 @@ export class WorldScene extends Phaser.Scene {
     const own = this.players.find(player => player.side === this.connection.side);
     if (!own) return;
     const fresh = message.type === 'welcome';
-    this.view.recordDog(message.dog, fresh);
+    this.view.recordWorld(message.dog, message.toy, fresh);
     this.prediction.reconcile(own, fresh);
     const partner = this.players.find(player => player.side !== own.side)!;
     this.view.recordPartner(partner, fresh);
@@ -75,6 +75,7 @@ export class WorldScene extends Phaser.Scene {
     }
     const { pose } = frame;
     this.view.renderPlayers(this.players, this.connection.side!, pose, this.controls.direction(), delta);
+    this.view.renderToy(delta);
     this.view.followPlayer(pose.x);
     this.view.cutBubbles(this.ui.chat.render(this.view.bubbleAnchors(this.connection.side!)));
     const anchor = this.ui.noticeAnchor;

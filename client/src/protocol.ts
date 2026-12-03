@@ -57,6 +57,16 @@ export interface Dog {
   step: number;
 }
 
+/** The dog's toy, simulated by the server. */
+export interface Toy {
+  x: number;
+  // Height above lying on the ground: 0 there, negative is up.
+  y: number;
+  // Spin frame, 0 to 7.
+  frame: number;
+  step: number;
+}
+
 export interface WriteRequest {
   type: 'write';
   requestId: string;
@@ -93,8 +103,8 @@ export type ClientMessage =
   | WriteRequest;
 
 export type Message =
-  | { type: 'welcome'; side: Side; players: Player[]; dog: Dog }
-  | { type: 'state'; players: Player[]; dog: Dog }
+  | { type: 'welcome'; side: Side; players: Player[]; dog: Dog; toy: Toy }
+  | { type: 'state'; players: Player[]; dog: Dog; toy: Toy }
   // The names on this home's last postcard, to start the next one with.
   | { type: 'compose'; to: string; from: string }
   | { type: 'written'; requestId?: string }
