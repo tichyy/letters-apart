@@ -44,6 +44,19 @@ export interface Player extends Motion {
   unread: number;
 }
 
+/** The left player's dog, simulated by the server. */
+export interface Dog {
+  x: number;
+  y: number;
+  vy: number;
+  landingTicks: number;
+  moving: boolean;
+  sitting: boolean;
+  flipX: boolean;
+  // Steps the server has simulated: the playback clock.
+  step: number;
+}
+
 export interface WriteRequest {
   type: 'write';
   requestId: string;
@@ -80,8 +93,8 @@ export type ClientMessage =
   | WriteRequest;
 
 export type Message =
-  | { type: 'welcome'; side: Side; players: Player[] }
-  | { type: 'state'; players: Player[] }
+  | { type: 'welcome'; side: Side; players: Player[]; dog: Dog }
+  | { type: 'state'; players: Player[]; dog: Dog }
   // The names on this home's last postcard, to start the next one with.
   | { type: 'compose'; to: string; from: string }
   | { type: 'written'; requestId?: string }

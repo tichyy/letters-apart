@@ -15,6 +15,7 @@ from typing import Callable
 from fastapi import WebSocket
 
 from .chat import MAX_RAW_LENGTH, Chat, clean
+from .dog import Dog
 from .images import IMAGE_ID
 from .store import Store, session_owner
 
@@ -41,6 +42,11 @@ QUIET = ("draft",)
 MAX_BUFFERED_INPUTS = 2 * WORLD["tickRate"]
 # /healthz fails when no tick has completed successfully within this many seconds.
 HEALTHY_WITHIN = 1.0
+# The dog steps at the tick rate by wall time; after a stall it catches up at most this
+# many steps rather than racing through the backlog.
+MAX_DOG_CATCH_UP = 6
+# Whose dog it is.
+DOG_OWNER = "left"
 # Interactions wait for the movement sent before them, so they use the position the
 # player saw on screen. "stop" waits for every input received.
 SEQUENCED = ("interact", "gallery", "stop")
@@ -191,6 +197,8 @@ class Game:
             for side in SIDES
         }
         self.peers: dict[str, Peer] = {}
+        self.dog = Dog.behind(WORLD, WORLD["desks"][DOG_OWNER], self.players[DOG_OWNER].facing)
+        self.dog_credit = 0.0
         self.mail = {side: store.summary(side) for side in SIDES}
         self.last_tick: float | None = None
         self.last_error = -math.inf
@@ -228,6 +236,7 @@ class Game:
                 }
                 for p in self.players.values()
             ],
+            "dog": self.dog.snapshot(),
         }
 
     def step(self, seconds: float = 1 / WORLD["tickRate"]) -> None:
@@ -259,6 +268,21 @@ class Game:
                 ):
                     player.credit -= 1
                     move(player, 0, False)
+        self.step_dog(seconds)
+
+    def step_dog(self, seconds: float) -> None:
+        self.dog_credit = min(
+            MAX_DOG_CATCH_UP, self.dog_credit + seconds * WORLD["tickRate"]
+        )
+        owner = self.players[DOG_OWNER]
+        while self.dog_credit >= 1 - 1e-9:
+            self.dog_credit -= 1
+            self.dog.update(
+                owner.x,
+                owner.facing if owner.moving else 0,
+                DOG_OWNER in self.peers,
+                1 / WORLD["tickRate"],
+            )
 
     async def run(self) -> None:
         loop = asyncio.get_running_loop()

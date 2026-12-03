@@ -148,12 +148,8 @@ def create_app(
         peer = Peer(socket, token)
         game.peers[side] = peer
         game.players[side].paused = False
-        peer.send(
-            {
-                "type": "welcome", "side": side,
-                "players": game.snapshot()["players"],
-            }
-        )
+        # The whole world as it stands, so the dog is drawn from the first frame.
+        peer.send({**game.snapshot(), "type": "welcome", "side": side})
         peer.send(game.chat.sync())
         writer = asyncio.create_task(peer.write())
 

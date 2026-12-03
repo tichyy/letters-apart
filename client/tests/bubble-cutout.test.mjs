@@ -15,7 +15,7 @@ const stubs = `
 const world=${JSON.stringify(world)};
 const Phaser={Scene:class{},GameObjects:{Extern:class{}},Math:{Clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),Linear:(a,b,t)=>a+(b-a)*t}};
 `;
-const code = stubs + await source('movement') + await source('pixel-grid') + await source('partner-playback') + await source('world-view');
+const code = stubs + await source('movement') + await source('pixel-grid') + await source('partner-playback') + await source('dog-playback') + await source('world-view');
 const { WorldView } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
 // A 2x display: an 800x600 CSS-pixel canvas at (10, 20) on the page, 1600x1200 device pixels.

@@ -41,6 +41,7 @@ export class WorldScene extends Phaser.Scene {
     const own = this.players.find(player => player.side === this.connection.side);
     if (!own) return;
     const fresh = message.type === 'welcome';
+    this.view.recordDog(message.dog, fresh);
     this.prediction.reconcile(own, fresh);
     const partner = this.players.find(player => player.side !== own.side)!;
     this.view.recordPartner(partner, fresh);

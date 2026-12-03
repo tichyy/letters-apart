@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import world from '../../world.json';
-import type { Direction, Motion, Player, Side } from './protocol';
+import type { Direction, Dog, Motion, Player, Side } from './protocol';
 import { createRepeatingLayer, type RepeatingLayer } from './repeating-layer';
 import { Viewport, type ViewLayout } from './viewport';
-import { DogFollower } from './dog-follower';
+import { DogPlayback, dogJumpSpeed } from './dog-playback';
 import { PartnerPlayback } from './partner-playback';
 import { backgroundArt, cursorArt } from './art';
 import type { BubbleAnchor, BubbleHole } from './chat-ui';
@@ -48,7 +48,7 @@ export class WorldView {
   private sprites = new Map<Side, Phaser.GameObjects.Sprite>();
   private mailboxes = new Map<Side, Phaser.GameObjects.Sprite>();
   private dog!: Phaser.GameObjects.Sprite;
-  private dogFollower?: DogFollower;
+  private dogPlayback = new DogPlayback();
   private dogX?: number;
   private partner = new PartnerPlayback();
   private background!: Phaser.GameObjects.Image;
@@ -239,6 +239,10 @@ export class WorldView {
     };
   }
 
+  recordDog(dog: Dog, reset: boolean): void {
+    this.dogPlayback.push(dog, reset);
+  }
+
   recordPartner(player: Player, reset: boolean): void {
     this.partner.push(player, reset);
   }
@@ -260,17 +264,18 @@ export class WorldView {
       if (action !== 'land' || sprite.anims.currentAnim?.key !== animation) sprite.play(animation, true);
       // Use the physics clock so a repeated jump doesn't cut the landing clip short.
       if (action === 'land') sprite.anims.setProgress(1 - landingTicks / world.landingTicks);
-      if (player.side === 'left') this.renderDog({ x, y }, moving ? (sprite.flipX ? -1 : 1) : 0, player.connected, delta);
+      if (player.side === 'left') this.renderDog(x, player.connected, delta);
     }
   }
 
-  private renderDog(owner: Pick<Motion, 'x' | 'y'>, direction: Direction, connected: boolean, delta: number): void {
-    this.dogFollower ??= new DogFollower(owner.x, direction, world);
-    const { x, y, vy, landingTicks, moving, sitting, flipX } = this.dogFollower.update(owner, direction, connected, delta / 1000);
+  /** `ownerX`: where its owner, the left player, is drawn. */
+  private renderDog(ownerX: number, connected: boolean, delta: number): void {
+    if (!this.dogPlayback.ready) return;
+    const { x, y, vy, landingTicks, moving, sitting, flipX } = this.dogPlayback.advance(Math.min(delta, 100));
     let footOffset = 0;
     if (y < 0 || landingTicks > 0) {
       const frame = y < 0
-        ? Phaser.Math.Clamp(Math.floor((vy + this.dogFollower.jumpSpeed) / (2 * this.dogFollower.jumpSpeed) * 6) + 1, 1, 6)
+        ? Phaser.Math.Clamp(Math.floor((vy + dogJumpSpeed) / (2 * dogJumpSpeed) * 6) + 1, 1, 6)
         : landingTicks > world.landingTicks / 2 ? 6 : 7;
       this.dog.anims.stop();
       this.dog.setTexture('sprites', `dog-jump-${frame}`);
@@ -287,7 +292,7 @@ export class WorldView {
     // moving around it would shift it by one pixel back and forth.
     const still = x === this.dogX;
     this.dogX = x;
-    this.dog.setPosition(snapFollowerX(x, owner.x, zoom, still), snapToGrid(groundY + y + footOffset, zoom))
+    this.dog.setPosition(snapFollowerX(x, ownerX, zoom, still), snapToGrid(groundY + y + footOffset, zoom))
       .setFlipX(flipX).setAlpha(connected ? 1 : 0.35);
   }
 
