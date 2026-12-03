@@ -9,8 +9,8 @@ const code = ts.transpileModule(source, {
 }).outputText;
 const { layoutBubbles } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
-const options = { own: 'left', typing: false, width: 1280, height: 720, tipInset: 10, tailHeight: 12, gap: 8 };
-const box = (x, width = 240, height = 44, y = 400) => ({ x, y, width, height });
+const options = { own: 'left', typing: false, width: 1280, height: 720, tailHeight: 12, gap: 8 };
+const box = (x, width = 240, height = 44, y = 400) => ({ x, y, width, height, tipInset: 10 });
 const right = p => p.left + 240;
 const apart = (a, b, aHeight = 44, bHeight = 44) =>
   right(a) <= b.left || right(b) <= a.left || a.top + aHeight <= b.top || b.top + bHeight <= a.top;

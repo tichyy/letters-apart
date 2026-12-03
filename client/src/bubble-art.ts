@@ -1,90 +1,182 @@
-import sheetUrl from '../../assets/player/speech_bubbles.png';
-
 /*
- * assets/player/speech_bubbles.png is a grid of 32 px tiles, 2 px apart. The pieces
- * used here, as (column, row):
- *   (0..2, 0..2)  a bubble: corners, edges and middle, nine-slice
- *   (0, 3) (1, 3) its bottom-left and bottom-right corners, open for a tail
- *   (0, 4) (1, 4) the tails that hang from those openings, tip left and tip right
+ * Speech bubble art, drawn in code on a grid of art pixels the size of the
+ * characters' own (viewport.ts sets --art-pixel), so the outline is as thick as
+ * theirs. A bubble is a soft rectangle, a little uneven so it is easy on the eye:
+ * each corner rounded by a different amount, and its top and bottom (and a tall
+ * bubble's right side) stepping out a pixel along part of their length. The steps
+ * sit at fixed fractions of the bubble's size, so a bubble keeps its look as it
+ * grows with the text. The tail hangs below, from the bottom's step.
+ *
+ * The shape is drawn with the tail on the left; a bubble with its tail on the right
+ * is the same drawing mirrored.
  */
-const tile = 32;
-const pitch = 34;
-/** The tails' artwork fills the top 18 rows of their tiles. */
-export const tailHeight = 18;
-/** The tip's centre, from the bubble's edge on the tail's side, in sheet pixels. */
-export const tipInset = 12.5;
-
-function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const element = Object.assign(document.createElement('canvas'), { width, height });
-  const context = element.getContext('2d')!;
-  context.imageSmoothingEnabled = false;
-  return [element, context];
-}
-
-/** A corner's size and the plain edge between corners, in sheet pixels: corners
- * end on the artwork's 3-pixel grid, and the tiles' last 2 pixels are plain edge. */
-const corner = 30;
 
 type Tail = 'left' | 'right';
-let art: { bubbles: Record<Tail, HTMLCanvasElement>; tails: Record<Tail, HTMLCanvasElement> } | undefined;
 
-/** A whole bubble with no gaps between tiles, open for a tail in that bottom corner. */
-function bubble(sheet: HTMLImageElement, tail: Tail): HTMLCanvasElement {
-  const [element, context] = canvas(3 * tile, 3 * tile);
-  // The bottom corner tile open for the tail, and the corner it goes in.
-  const opening = tail === 'left' ? [0, 3] : [1, 3];
-  const tailColumn = tail === 'left' ? 0 : 2;
-  for (let row = 0; row < 3; row++) {
-    for (let column = 0; column < 3; column++) {
-      const [x, y] = row === 2 && column === tailColumn ? opening : [column, row];
-      context.drawImage(sheet, x * pitch, y * pitch, tile, tile, column * tile, row * tile, tile, tile);
-    }
-  }
-  return element;
+/** What each art pixel of a bubble is. */
+export const Cell = { Empty: 0, Line: 1, Paper: 2 } as const;
+type Cell = typeof Cell[keyof typeof Cell];
+
+/** The tail's rows below the bubble, in art pixels. */
+export const tailHeight = 5;
+/** The tail's width where it meets the bubble, in art pixels. */
+const tailWidth = 3;
+/** How far in from the bubble's side the tail hangs, at most, in art pixels. */
+const tailMaxInset = 15;
+/** From this many art pixels tall (two lines of text and more), the right side steps out too. */
+const tallHeight = 26;
+
+/** A rectangle with rounded corners, in art pixels: its edges, and its corners'
+ * radii from the top left, clockwise. */
+interface RoundedRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  radii: [number, number, number, number];
 }
 
-function tail(sheet: HTMLImageElement, column: number): HTMLCanvasElement {
-  const [element, context] = canvas(tile, tailHeight);
-  context.drawImage(sheet, column * pitch, 4 * pitch, tile, tailHeight, 0, 0, tile, tailHeight);
-  return element;
+/** Whole art pixels in a length of device pixels: what is left over stays clear. */
+export function artPixels(devicePixels: number, unit: number): number {
+  return Math.floor(devicePixels / unit);
 }
 
-/** Cut the speech bubble pieces out of the sheet. */
-export async function prepareBubbleArt(): Promise<void> {
-  const sheet = new Image();
-  sheet.src = sheetUrl;
-  await sheet.decode();
-  art = {
-    bubbles: { left: bubble(sheet, 'left'), right: bubble(sheet, 'right') },
-    tails: { left: tail(sheet, 0), right: tail(sheet, 1) },
-  };
+/** The column the tail's tip is in, from the bubble's side: under the middle of a
+ * small bubble, and no further in than tailMaxInset on a wide one. */
+function tipColumn(width: number): number {
+  return Math.max(1, Math.min(tailMaxInset, Math.round(width / 2) - 3));
+}
+
+/** From the bubble's side to the middle of its tail's tip, in art pixels. */
+export function tipInset(width: number): number {
+  return tipColumn(width) + 0.5;
 }
 
 /**
- * Draw a bubble `width` by `height` device pixels, with its tail hanging below, into
- * `target`. One whole canvas at the screen's own resolution: drawn as nine separate
- * pieces (CSS border-image), the pieces' edges blurred into faint seams at
- * fractional scales. `unit`: device pixels per font pixel, 3 sheet pixels.
+ * The paper of a bubble `width` by `height` art pixels, tail on the left, as
+ * rectangles to fill. Each stops a pixel short of the bubble's edge, which leaves
+ * room for the outline; the steps reach that pixel where the body does not.
  */
-export function paintBubble(target: HTMLCanvasElement, width: number, height: number, unit: number, side: Tail): void {
-  const scale = (pixels: number) => Math.round(pixels * unit / 3);
-  const tailWidth = scale(tile);
-  target.width = width;
-  target.height = height + scale(tailHeight);
-  const context = target.getContext('2d')!;
-  context.imageSmoothingEnabled = false;
-  if (!art) return;
-  const source = art.bubbles[side];
-  const end = 3 * tile - corner;
-  const size = scale(corner);
-  // Source and target spans: corner, plain edge stretched between, corner.
-  const spans = (length: number): [number, number, number, number][] => [
-    [0, corner, 0, size], [corner, end - corner, size, length - 2 * size], [end, corner, length - size, size],
+function shape(width: number, height: number): RoundedRect[] {
+  const tall = height >= tallHeight;
+  const along = (fraction: number) => Math.round(width * fraction);
+  const rects: RoundedRect[] = [
+    // The body, a pixel in from the top and bottom (and a tall bubble's right side).
+    { left: 1, top: 2, right: tall ? width - 2 : width - 1, bottom: height - 2, radii: [6, 4, 5, 6] },
+    // The top steps up over its right half.
+    { left: along(0.4), top: 1, right: along(0.88), bottom: height - 2, radii: [3, 4, 0, 0] },
+    // The bottom steps down over its left half, where the tail hangs.
+    { left: along(0.1), top: 2, right: along(0.56), bottom: height - 1, radii: [0, 0, 3, 3] },
   ];
-  for (const [sy, sh, dy, dh] of spans(height)) {
-    for (const [sx, sw, dx, dw] of spans(width)) {
-      if (dw > 0 && dh > 0) context.drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh);
+  if (tall) {
+    // The right side steps out around its middle.
+    const top = Math.round(height * 0.25), bottom = Math.round(height * 0.7);
+    rects.push({ left: along(0.5), top, right: width - 1, bottom, radii: [0, 3, 3, 0] });
+  }
+  return rects;
+}
+
+/** Whether a point is inside a rounded rectangle. */
+function contains({ left, top, right, bottom, radii }: RoundedRect, x: number, y: number): boolean {
+  if (x < left || x > right || y < top || y > bottom) return false;
+  const corners: [number, number][] = [[left, top], [right, top], [right, bottom], [left, bottom]];
+  return corners.every(([cornerX, cornerY], index) => {
+    const radius = radii[index];
+    // The centre of the corner's arc; only beyond it, both ways, is the corner cut.
+    const centreX = cornerX === left ? left + radius : right - radius;
+    const centreY = cornerY === top ? top + radius : bottom - radius;
+    const beyondX = cornerX === left ? x < centreX : x > centreX;
+    const beyondY = cornerY === top ? y < centreY : y > centreY;
+    return !(beyondX && beyondY) || (x - centreX) ** 2 + (y - centreY) ** 2 <= radius * radius;
+  });
+}
+
+/** A grid of cells, row by row, with every lookup outside it Empty. */
+class Grid {
+  readonly cells: Uint8Array;
+
+  constructor(readonly width: number, readonly height: number) {
+    this.cells = new Uint8Array(width * height);
+  }
+
+  get(x: number, y: number): Cell {
+    const inside = x >= 0 && x < this.width && y >= 0 && y < this.height;
+    return inside ? this.cells[y * this.width + x] as Cell : Cell.Empty;
+  }
+
+  set(x: number, y: number, cell: Cell): void {
+    this.cells[y * this.width + x] = cell;
+  }
+
+  mirror(): void {
+    for (let y = 0; y < this.height; y++) this.cells.subarray(y * this.width, (y + 1) * this.width).reverse();
+  }
+}
+
+/** Fill in the tail: its tip below, its outer edge straight up from it, its inner
+ * edge sloping back up to the bubble. Each column runs up until it meets paper. */
+function drawTail(grid: Grid, width: number): void {
+  const tip = tipColumn(width);
+  for (let i = 0; i < tailWidth; i++) {
+    const x = tip + i;
+    const lowest = grid.height - 2 - Math.round(i * tailHeight / tailWidth);
+    for (let y = lowest; y >= 0 && grid.get(x, y) !== Cell.Paper; y--) grid.set(x, y, Cell.Paper);
+  }
+}
+
+/** Outline the paper: every empty cell beside paper, across or up and down. */
+function drawOutline(grid: Grid): void {
+  const paper = (x: number, y: number) => grid.get(x, y) === Cell.Paper;
+  for (let y = 0; y < grid.height; y++) {
+    for (let x = 0; x < grid.width; x++) {
+      if (grid.get(x, y) === Cell.Empty && (paper(x - 1, y) || paper(x + 1, y) || paper(x, y - 1) || paper(x, y + 1))) {
+        grid.set(x, y, Cell.Line);
+      }
     }
   }
-  context.drawImage(art.tails[side], side === 'left' ? 0 : width - tailWidth, height, tailWidth, scale(tailHeight));
+}
+
+/**
+ * A bubble `width` by `height` art pixels, with its tail in `tailHeight` more rows
+ * below: one Cell per art pixel, row by row. The same size always draws the same.
+ */
+export function bubbleCells(width: number, height: number, tail: Tail): Uint8Array {
+  const grid = new Grid(width, height + tailHeight);
+  const rects = shape(width, height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      // Each cell is paper if its centre is.
+      if (rects.some(rect => contains(rect, x + 0.5, y + 0.5))) grid.set(x, y, Cell.Paper);
+    }
+  }
+  drawTail(grid, width);
+  drawOutline(grid);
+  if (tail === 'right') grid.mirror();
+  return grid.cells;
+}
+
+const colours: Record<Cell, [number, number, number, number]> = {
+  [Cell.Empty]: [0, 0, 0, 0],
+  [Cell.Line]: [19, 14, 26, 255],
+  [Cell.Paper]: [250, 252, 246, 255],
+};
+
+/**
+ * Paint a bubble `width` by `height` device pixels, with its tail below, into
+ * `target`: one canvas at the screen's own resolution, each art pixel `unit` device
+ * pixels square. What is left over, less than an art pixel, stays clear on the side
+ * away from the tail, so the tail's tip is tipInset from the side it hangs on.
+ */
+export function paintBubble(target: HTMLCanvasElement, width: number, height: number, unit: number, tail: Tail): void {
+  const columns = artPixels(width, unit), rows = artPixels(height, unit) + tailHeight;
+  const pixels = new ImageData(columns, rows);
+  bubbleCells(columns, rows - tailHeight, tail).forEach((cell, index) => pixels.data.set(colours[cell as Cell], index * 4));
+  const art = Object.assign(document.createElement('canvas'), { width: columns, height: rows });
+  art.getContext('2d')!.putImageData(pixels, 0, 0);
+
+  target.width = width;
+  target.height = height + tailHeight * unit;
+  const context = target.getContext('2d')!;
+  context.imageSmoothingEnabled = false;
+  context.drawImage(art, tail === 'left' ? 0 : width - columns * unit, 0, columns * unit, rows * unit);
 }

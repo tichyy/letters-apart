@@ -4,7 +4,6 @@ import { WorldScene } from './scene';
 import { frameTiming } from './local-prediction';
 import { UI } from './ui';
 import { fontUrl, preloadArt } from './art';
-import { prepareBubbleArt } from './bubble-art';
 import type { Message } from './protocol';
 import world from '../../world.json';
 import './style.css';
@@ -28,7 +27,6 @@ await Promise.all([
     .then(font => document.fonts.add(font))
     .catch(error => console.warn('Font failed to load', error)),
   preloadArt(),
-  prepareBubbleArt().catch(error => console.warn('Speech bubbles failed to load', error)),
 ]);
 
 const connection = new Connection(receive, () => ui.disconnected());

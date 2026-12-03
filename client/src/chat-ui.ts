@@ -1,5 +1,5 @@
 import chat from '../../chat.json';
-import { paintBubble, tailHeight, tipInset } from './bubble-art';
+import { artPixels, paintBubble, tailHeight, tipInset } from './bubble-art';
 import { layoutBubbles, type BubbleBox } from './bubble-layout';
 import { renderCaret } from './caret';
 import { ChatLog, cleanChat, type Bubble } from './chat';
@@ -179,22 +179,24 @@ export class ChatUI {
     // Nothing to measure: no reading styles or layout on the frames without bubbles.
     if (!shown.length) return [];
     const ratio = devicePixelRatio;
-    // Device pixels per font pixel, a whole number (viewport.ts), and per pixel of
-    // the bubble sheet, whose 3-pixel lines are one font pixel.
-    const unit = Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--font-pixel')) * ratio) || 2;
-    const sheetPixel = unit / ratio / 3;
+    // Bubbles are drawn in the characters' art pixels (bubble-art.ts): device pixels
+    // per art pixel, a whole number (viewport.ts), and CSS pixels per art pixel.
+    const unit = Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--art-pixel')) * ratio) || 4;
+    const artPixel = unit / ratio;
     const bounds = this.input.parentElement!.getBoundingClientRect();
     const boxes: Partial<Record<Side, BubbleBox>> = {};
     for (const { side } of shown) {
       const anchor = anchors[side]!;
       const { width, height } = this.bubbles[side].element.getBoundingClientRect();
-      boxes[side] = { x: anchor.x - bounds.left, y: anchor.y - bounds.top, width, height };
+      // The tail hangs further in on a wider bubble; its art is whole art pixels wide.
+      const tip = tipInset(artPixels(Math.round(width * ratio), unit)) * artPixel;
+      boxes[side] = { x: anchor.x - bounds.left, y: anchor.y - bounds.top, width, height, tipInset: tip };
     }
     // The layer covers only the visible area, so with a phone keyboard up its bottom
     // is the keyboard's top.
     const placements = layoutBubbles(boxes, {
       own: this.side, typing: this.opened, width: bounds.width, height: bounds.height,
-      tipInset: tipInset * sheetPixel, tailHeight: tailHeight * sheetPixel, gap: edgeGap, previous: this.tails,
+      tailHeight: tailHeight * artPixel, gap: edgeGap, previous: this.tails,
     });
     const holes: BubbleHole[] = [];
     for (const { side, lines } of shown) {

@@ -1,5 +1,8 @@
 import type Phaser from 'phaser';
 
+/** World units per art pixel of the characters, as world-view.ts scales their sprites. */
+const characterScale = 2;
+
 export interface ViewLayout {
   width: number;
   height: number;
@@ -77,6 +80,8 @@ export class Viewport {
       }
       const { width, height } = canvasSize(bounds.width, bounds.height, pixelRatio);
       const cameraZoom = canvasZoomFor(pixelRatio, coarse.matches);
+      // Speech bubbles are drawn in the characters' art pixels (bubble-art.ts).
+      style.setProperty('--art-pixel', `${characterScale * cameraZoom / pixelRatio}px`);
       const layout = `${width}:${height}:${pixelRatio}:${cameraZoom}`;
       if (layout === lastLayout) return;
       lastLayout = layout;
