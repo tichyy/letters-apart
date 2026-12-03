@@ -53,8 +53,14 @@ class Chat:
 
     def say(self, side: str, line_id: str, text: str) -> dict:
         """Commit a line; it replaces its speaker's draft."""
-        line = Line(side, line_id, text, self.clock() + lifetime(text))
-        self.lines[side].append(line)
+        lines = self.lines[side]
+        expires = self.clock() + lifetime(text)
+        # Lines leave in the order they were said: a short line stays up at least as
+        # long as the longer one before it. client/src/chat.ts does the same.
+        if lines:
+            expires = max(expires, lines[-1].expires)
+        line = Line(side, line_id, text, expires)
+        lines.append(line)
         self.drafts[side] = ""
         return self.describe(line)
 

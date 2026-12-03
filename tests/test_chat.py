@@ -98,6 +98,19 @@ def test_lines_expire_and_only_the_last_three_per_speaker_are_kept():
     assert chat.sync()["lines"] == []
 
 
+def test_a_newer_short_line_never_expires_before_an_older_long_one():
+    now = [0.0]
+    chat = Chat(("left", "right"), clock=lambda: now[0])
+    chat.say("left", "long", "x" * 100)
+    now[0] = 1
+    said = chat.say("left", "short", "hi")
+    assert said["remaining"] == 9000
+    now[0] = 6
+    assert [line["id"] for line in chat.sync()["lines"]] == ["long", "short"]
+    now[0] = 10
+    assert chat.sync()["lines"] == []
+
+
 def test_chat_lines_have_their_own_budget_of_ten_in_five_seconds(monkeypatch):
     now = [100.0]
     monkeypatch.setattr("server.game.time.monotonic", lambda: now[0])

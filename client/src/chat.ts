@@ -18,7 +18,11 @@ export function lineLifetime(text: string): number {
   return Math.min(chat.lifetime.max, chat.lifetime.base + chat.lifetime.perCharacter * text.length);
 }
 
-interface Line { id: string; text: string; expires: number; pending: boolean }
+interface Line {
+  id: string; text: string; expires: number; pending: boolean;
+  /** When it goes: its own expiry, or a line's before it if that is later. */
+  leaves: number;
+}
 
 export interface Bubble {
   lines: { id: string; text: string; opacity: number }[];
@@ -70,19 +74,25 @@ export class ChatLog {
   }
 
   bubble(side: Side, now: number): Bubble {
-    const lines = this.lines[side] = this.lines[side].filter(line => line.expires > now);
+    // Lines leave in the order they were said: one stays up at least as long as the
+    // lines before it (server/chat.py does the same). Worked out here rather than when
+    // a line arrives, so a refused line no longer holds up the ones after it.
+    let latest = -Infinity;
+    for (const line of this.lines[side]) latest = line.leaves = Math.max(line.expires, latest);
+    const lines = this.lines[side] = this.lines[side].filter(line => line.leaves > now);
     const draft = this.drafts[side];
     // At most `chat.lines` lines in a bubble, the draft included.
     const shown = lines.slice(Math.max(0, lines.length - (chat.lines - (draft === null ? 0 : 1))));
     return {
-      lines: shown.map(({ id, text, expires }) => ({ id, text, opacity: Math.min(1, (expires - now) / fadeTime) })),
+      lines: shown.map(({ id, text, leaves }) => ({ id, text, opacity: Math.min(1, (leaves - now) / fadeTime) })),
       draft,
     };
   }
 
   private add(line: ChatLine, now: number, pending: boolean): void {
     const lines = this.lines[line.side];
-    const entry = { id: line.id, text: line.text, expires: now + line.remaining, pending };
+    const expires = now + line.remaining;
+    const entry = { id: line.id, text: line.text, expires, leaves: expires, pending };
     // Confirming a line we already show keeps its place among lines sent after it.
     const index = lines.findIndex(other => other.id === line.id);
     if (index >= 0) lines[index] = entry;

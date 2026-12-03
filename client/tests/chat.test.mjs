@@ -45,6 +45,25 @@ test('lines fade out and disappear when they expire', () => {
   assert.deepEqual(log.bubble('left', 1000).lines, []);
 });
 
+test('lines leave in order: a newer short line waits for an older long one', () => {
+  const log = new ChatLog();
+  log.said(line('left', 'a', 'a long, slow line', 10000), 0);
+  log.said(line('left', 'b', 'hi', 4000), 1000);
+  assert.deepEqual(texts(log.bubble('left', 6000)), ['a long, slow line', 'hi']);
+  // They fade out together, then go together.
+  assert.deepEqual(log.bubble('left', 9850).lines.map(line => line.opacity), [0.5, 0.5]);
+  assert.deepEqual(log.bubble('left', 10000).lines, []);
+});
+
+test('a refused older line no longer holds up the newer ones', () => {
+  const log = new ChatLog();
+  log.pending('left', 'a', 'x'.repeat(100), 0);
+  log.pending('left', 'b', 'hi', 0);
+  log.fail('a');
+  assert.deepEqual(texts(log.bubble('left', 4000)), ['hi']);
+  assert.deepEqual(log.bubble('left', lineLifetime('hi')).lines, []);
+});
+
 test('the partner saying a line ends their draft', () => {
   const log = new ChatLog();
   log.draft('right', 'Ahoj');
