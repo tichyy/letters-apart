@@ -1,10 +1,16 @@
 {
-  "maxLength": 100,
+  "maxWidth": 600,
   "lines": 3,
   "lifetime": {
     "base": 4000,
     "perCharacter": 60,
     "max": 10000
   },
-  "characters": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~¡¢£¤¥¦§¨©ª«¬¯°±²³´µ¶·¸¹º»¼½¾¿ÁÉÍÓ×ÚÝáéíó÷úýČčĎďĚěŇňŘřŠšŤťŮůŽžˇ€"
+  "widths": {
+    "2": "!',.:;`i|¡¦´·í",
+    "3": "()[]jl¸¹",
+    "4": "\"$%*+-/0123456789<=>?ABCDEFGHIJKLNOPQRSTUVXYZ\\^_abcdefghknopqrstuvxyz{}~¢£¤¥§¨©ª¬¯°±²³µ¶º¼½¾¿ÁÉÍÓ×ÚÝáéó÷úýČčĎĚěŇňŘřŠšŤŮůŽžˇ€",
+    "5": " ť",
+    "6": "#&@MWmw«»ď"
+  }
 }

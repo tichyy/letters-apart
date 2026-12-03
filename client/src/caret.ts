@@ -10,11 +10,13 @@ export function caretParts(text: string, start: number, end = start): [string, s
   return [text.slice(0, start), text.slice(start, stop) || ' ', text.slice(stop)];
 }
 
-/** Show text in an element with the caret marked, as chat bubbles and the sign-in do. */
+/** Show text in an element with the caret marked, as chat bubbles and the sign-in do.
+ * The mark after the last letter, on a space that is not part of the text, is also
+ * `caret-end`; with no text, the mark stands where the first letter will be. */
 export function renderCaret(target: HTMLElement, text: string, start: number, end = start): void {
   const [before, marked, after] = caretParts(text, start, end);
   const mark = document.createElement('span');
-  mark.className = 'caret';
+  mark.className = text && start >= text.length ? 'caret caret-end' : 'caret';
   mark.textContent = marked;
   target.replaceChildren(before, mark, after);
 }

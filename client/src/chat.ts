@@ -1,16 +1,62 @@
 import chat from '../../chat.json';
 import type { ChatLine, Side } from './protocol';
 
-const characters = new Set(chat.characters);
+/** Each character the pixel font can draw, and its width in the font's pixels. Every
+ * one is a single UTF-16 unit, so string indexes count characters. */
+const widths = new Map(Object.entries(chat.widths).flatMap(
+  ([width, characters]) => [...characters].map(character => [character, Number(width)] as const),
+));
 /** The last part of a line's life, in milliseconds, during which it fades out. */
 const fadeTime = 300;
 
+/** How wide text the font can draw is, in the font's pixels. */
+export function chatWidth(text: string): number {
+  let width = 0;
+  for (const character of text) width += widths.get(character) ?? 0;
+  return width;
+}
+
+/** What the pixel font can draw of text, with any whitespace as a plain space. */
+function drawable(text: string): string {
+  return [...text.normalize('NFC').replace(/\s/g, ' ')].filter(character => widths.has(character)).join('');
+}
+
+/** As much of the start of drawable text as fits in `room` pixels. */
+function fit(text: string, room: number): string {
+  let used = 0;
+  let end = 0;
+  while (end < text.length && used + widths.get(text[end])! <= room) used += widths.get(text[end++])!;
+  return text.slice(0, end);
+}
+
 /** Keep what the pixel font can draw, with any whitespace as a plain space, up to the
- * length limit. server/chat.py cleans the same way. Every allowed character is a
- * single UTF-16 unit, so the length is in characters. */
+ * width limit: lines of narrow letters may be longer than lines of wide ones, but
+ * every full line fills about the same room. server/chat.py cleans the same way. */
 export function cleanChat(text: string): string {
-  return [...text.normalize('NFC').replace(/\s/g, ' ')]
-    .filter(character => characters.has(character)).join('').slice(0, chat.maxLength);
+  return fit(drawable(text), chat.maxWidth);
+}
+
+/**
+ * A chat field after an edit, `before` becoming `after` with the caret at `caret`:
+ * cleaned, and within the width limit. As in a field with a maxlength, what the edit
+ * typed or pasted is cut short to fit, and nothing already there is lost. Returns
+ * the text and where the caret goes, just after what was kept of the typing.
+ */
+export function fitEdit(before: string, after: string, caret: number): { text: string; caret: number } {
+  // An edit changes only what is before the caret: what is after it was there before.
+  const edited = drawable(after.slice(0, caret));
+  const tail = drawable(after.slice(caret));
+  const previous = drawable(before);
+  // The start the edit left alone, and the rest before the caret, which it typed. When
+  // the field grew, at least that much was typed: "a" typed before "ab" is the first a.
+  const grew = Math.max(0, edited.length + tail.length - previous.length);
+  let kept = 0;
+  while (kept < edited.length - grew && edited[kept] === previous[kept]) kept++;
+  const head = edited.slice(0, kept);
+  const typed = fit(edited.slice(kept), Math.max(0, chat.maxWidth - chatWidth(head) - chatWidth(tail)));
+  // Cleaned once more, should what was already there be too wide on its own.
+  const text = cleanChat(head + typed + tail);
+  return { text, caret: Math.min(text.length, head.length + typed.length) };
 }
 
 /** Milliseconds a line stays up: longer lines get longer to read. */

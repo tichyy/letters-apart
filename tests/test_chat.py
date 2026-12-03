@@ -7,7 +7,7 @@ from fontTools.ttLib import TTFont
 
 from conftest import join, receive_type
 from server.app import create_app
-from server.chat import CHAT, Chat, clean, lifetime
+from server.chat import CHAT, MAX_RAW_LENGTH, WIDTHS, Chat, clean, lifetime
 from server.game import CHAT_BURST, Game, Peer
 from server.store import Store
 
@@ -29,17 +29,30 @@ def game(tmp_path):
 
 
 
-def test_chat_characters_are_exactly_what_the_font_draws():
+def test_chat_widths_are_exactly_what_the_font_draws():
+    font = TTFont(ROOT / "assets/font.ttf")
+    cmap, metrics = font.getBestCmap(), font["hmtx"]
     # Other spaces (no-break, ideographic) are typed as a plain space instead.
-    drawn = {chr(c) for c in TTFont(ROOT / "assets/font.ttf").getBestCmap()}
-    assert set(CHAT["characters"]) == drawn - {" ", "　"}
+    drawn = {chr(c) for c in cmap} - {" ", "　"}
+    assert set(WIDTHS) == drawn
+    # The font is on a 64-unit pixel grid: each width is its advance in pixels.
+    for character, width in WIDTHS.items():
+        assert metrics[cmap[ord(character)]][0] == 64 * width, character
 
 
 def test_clean_keeps_czech_drops_undrawable_and_flattens_whitespace():
     assert clean("Ahoj, jak se máš? Čau 👋\tŽluťoučký\n") == "Ahoj, jak se máš? Čau  Žluťoučký "
     # Combining accents (as some keyboards type them) become the precomposed letter.
-    assert clean("č") == "č"
-    assert clean("x" * 150) == "x" * CHAT["maxLength"]
+    assert clean("c\u030c") == "č"
+
+
+def test_clean_cuts_text_at_the_width_limit_however_wide_its_letters():
+    # 600 pixels: 100 of the widest letters, 150 of most, 300 of the narrowest.
+    assert clean("m" * 120) == "m" * 100
+    assert clean("x" * 200) == "x" * 150
+    assert clean("i" * 400) == "i" * 300
+    # A letter that would cross the limit is left out, not cut in half.
+    assert clean("i" * 299 + "m") == "i" * 299
 
 
 def test_lifetime_grows_with_length_up_to_ten_seconds():
@@ -71,7 +84,7 @@ def test_unchanged_draft_is_not_forwarded_again(game):
         {"type": "say", "requestId": LINE_ID, "text": "   "},
         {"type": "say", "requestId": LINE_ID, "text": "🙂"},
         {"type": "say", "requestId": LINE_ID, "text": 5},
-        {"type": "say", "requestId": LINE_ID, "text": "x" * 401},
+        {"type": "say", "requestId": LINE_ID, "text": "x" * (MAX_RAW_LENGTH + 1)},
         {"type": "say", "requestId": "short", "text": "Hi"},
         {"type": "say", "text": "Hi"},
         {"type": "draft", "text": None},

@@ -9,7 +9,7 @@ const source = await readFile(new URL('../src/chat.ts', import.meta.url), 'utf8'
 const code = `const chat = ${config};\n${ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
 }).outputText.replace(/^import .*;\n/gm, '')}`;
-const { ChatLog, cleanChat, lineLifetime } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+const { ChatLog, chatWidth, cleanChat, fitEdit, lineLifetime } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
 const line = (side, id, text, remaining = 5000) => ({ side, id, text, remaining });
 const texts = bubble => bubble.lines.map(line => line.text);
@@ -17,8 +17,41 @@ const texts = bubble => bubble.lines.map(line => line.text);
 test('cleaning matches the server: Czech kept, emoji dropped, whitespace flattened', () => {
   // The same case as tests/test_chat.py.
   assert.equal(cleanChat('Ahoj, jak se máš? Čau 👋\tŽluťoučký\n'), 'Ahoj, jak se máš? Čau  Žluťoučký ');
-  assert.equal(cleanChat('č'), 'č');
-  assert.equal(cleanChat('x'.repeat(150)), 'x'.repeat(100));
+  assert.equal(cleanChat('c\u030c'), 'č');
+});
+
+test('the limit is the text\'s width, so narrow letters fit more of them', () => {
+  // The same cases as tests/test_chat.py: 600 pixels.
+  assert.equal(cleanChat('m'.repeat(120)), 'm'.repeat(100));
+  assert.equal(cleanChat('x'.repeat(200)), 'x'.repeat(150));
+  assert.equal(cleanChat('i'.repeat(400)), 'i'.repeat(300));
+  assert.equal(cleanChat('i'.repeat(299) + 'm'), 'i'.repeat(299));
+  assert.equal(chatWidth('mi x'), 6 + 2 + 5 + 4);
+});
+
+test('an edit is cleaned, and the caret stays after what was typed', () => {
+  assert.deepEqual(fitEdit('ahoj', 'ahoj👋', 6), { text: 'ahoj', caret: 4 });
+  assert.deepEqual(fitEdit('ahj', 'ahoj', 3), { text: 'ahoj', caret: 3 });
+  assert.deepEqual(fitEdit('ahoj', 'ah\toj', 3), { text: 'ah oj', caret: 3 });
+  // Deleting is left alone.
+  assert.deepEqual(fitEdit('ahoj', 'ahj', 2), { text: 'ahj', caret: 2 });
+});
+
+test('at the limit, what is typed is cut short and nothing already there is lost', () => {
+  const full = 'x'.repeat(150);
+  // At the end, in the middle, and at the start: the typing goes, the text stays.
+  assert.deepEqual(fitEdit(full, full + 'y', 151), { text: full, caret: 150 });
+  assert.deepEqual(fitEdit(full, 'x'.repeat(75) + 'y' + 'x'.repeat(75), 76), { text: full, caret: 75 });
+  assert.deepEqual(fitEdit(full, 'x' + full, 1), { text: full, caret: 0 });
+  // A paste keeps as much as fits, as a maxlength field does.
+  const most = 'x'.repeat(148);
+  assert.deepEqual(fitEdit(most, most + 'abcd', 152), { text: most + 'ab', caret: 150 });
+  // Room left by narrow letters takes a narrow one, but not a wide one.
+  const nearly = 'x'.repeat(149) + 'i';
+  assert.deepEqual(fitEdit(nearly, nearly + 'm', 151), { text: nearly, caret: 150 });
+  assert.deepEqual(fitEdit(nearly, nearly + 'i', 151), { text: nearly + 'i', caret: 151 });
+  // Replacing a selection with something as wide fits.
+  assert.deepEqual(fitEdit(full, 'y' + full.slice(1), 1), { text: 'y' + full.slice(1), caret: 1 });
 });
 
 test('lifetime grows with length up to ten seconds', () => {

@@ -16,19 +16,33 @@ from typing import Callable
 CHAT = json.loads(
     (Path(__file__).resolve().parent.parent / "chat.json").read_text(encoding="utf-8")
 )
-# What the pixel font can draw; tests/test_chat.py keeps this in step with the font.
-CHARACTERS = frozenset(CHAT["characters"])
+# Each character the pixel font can draw, and its width in the font's pixels;
+# tests/test_chat.py keeps these in step with the font.
+WIDTHS = {
+    character: int(width)
+    for width, characters in CHAT["widths"].items()
+    for character in characters
+}
 # Longer than any line a client sends (it cleans as you type), so a raw message
 # this long is not from the game.
-MAX_RAW_LENGTH = 4 * CHAT["maxLength"]
+MAX_RAW_LENGTH = 4 * CHAT["maxWidth"] // min(WIDTHS.values())
 WHITESPACE = re.compile(r"\s")
 
 
 def clean(text: str) -> str:
     """Keep what the font can draw, with any whitespace as a plain space, up to the
-    length limit. client/src/chat.ts cleans the same way while the player types."""
+    width limit. client/src/chat.ts cleans the same way while the player types."""
     text = WHITESPACE.sub(" ", unicodedata.normalize("NFC", text))
-    return "".join(c for c in text if c in CHARACTERS)[: CHAT["maxLength"]]
+    kept, used = [], 0
+    for character in text:
+        width = WIDTHS.get(character)
+        if width is None:
+            continue
+        if used + width > CHAT["maxWidth"]:
+            break
+        kept.append(character)
+        used += width
+    return "".join(kept)
 
 
 def lifetime(text: str) -> float:

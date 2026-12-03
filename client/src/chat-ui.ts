@@ -1,8 +1,7 @@
-import chat from '../../chat.json';
 import { artPixels, paintBubble, tailHeight, tipInset } from './bubble-art';
 import { layoutBubbles, type BubbleBox } from './bubble-layout';
 import { renderCaret } from './caret';
-import { ChatLog, cleanChat, type Bubble } from './chat';
+import { ChatLog, fitEdit, type Bubble } from './chat';
 import { randomId } from './connection';
 import { snapToGrid } from './pixel-grid';
 import type { ClientMessage, Message, Side } from './protocol';
@@ -48,6 +47,8 @@ export class ChatUI {
   private tails: Partial<Record<Side, Side>> = {};
   private side?: Side;
   private opened = false;
+  /** What the field held after the last edit, cleaned and within the width limit. */
+  private field = '';
   /** The draft the server has for us; null when we can't be sure. */
   private sentDraft: string | null = '';
   private lastDraftAt = -Infinity;
@@ -65,7 +66,7 @@ export class ChatUI {
     layer.id = 'chat';
     this.bubbles = { left: this.bubble(), right: this.bubble() };
     this.input = Object.assign(document.createElement('input'), {
-      id: 'chat-input', type: 'text', maxLength: chat.maxLength, autocomplete: 'off', enterKeyHint: 'send',
+      id: 'chat-input', type: 'text', autocomplete: 'off', enterKeyHint: 'send',
     });
     this.input.setAttribute('aria-label', 'Say something');
     this.input.spellcheck = false;
@@ -115,7 +116,7 @@ export class ChatUI {
   close(): void {
     if (!this.opened) return;
     this.opened = false;
-    this.input.value = '';
+    this.clearField();
     this.input.blur();
     if (this.side) this.log.draft(this.side, null);
     this.cancelDraft();
@@ -263,14 +264,21 @@ export class ChatUI {
     return element;
   }
 
-  /** Drop what the font can't draw, keeping the caret where it was. */
+  /** Drop what the font can't draw, and what was typed past the width limit,
+   * keeping the caret after what was kept. */
   private clean(): void {
     const { value, selectionStart } = this.input;
-    const cleaned = cleanChat(value);
-    if (cleaned === value) return;
-    const caret = cleanChat(value.slice(0, selectionStart ?? value.length)).length;
-    this.input.value = cleaned;
+    const { text, caret } = fitEdit(this.field, value, selectionStart ?? value.length);
+    this.field = text;
+    if (text === value) return;
+    this.input.value = text;
     this.input.setSelectionRange(caret, caret);
+  }
+
+  /** Empty the field, as after saying a line or closing. */
+  private clearField(): void {
+    this.input.value = '';
+    this.field = '';
   }
 
   private updateDraft(): void {
@@ -316,7 +324,7 @@ export class ChatUI {
       this.close();
       return;
     }
-    this.input.value = '';
+    this.clearField();
     this.log.draft(this.side, '');
   }
 }

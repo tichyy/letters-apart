@@ -83,12 +83,20 @@ button:disabled { opacity: 0.6; cursor: var(--cursor-pointer); }
   min-width: calc(18 * var(--art-pixel)); min-height: calc(18 * var(--art-pixel));
   padding: calc(5 * var(--art-pixel)) calc(7 * var(--art-pixel));
   isolation: isolate;
-  color: #222; line-height: 1; overflow-wrap: anywhere; white-space: pre-wrap;
+  color: #222; line-height: 1; overflow-wrap: anywhere;
+  /* Spaces take room like letters and wrap like them, so typing them moves the caret
+     on and down to a new line; pre-wrap would let them hang past the edge. */
+  white-space: break-spaces;
 }
 /* Behind the text, the bubble's own size, and the tail below it. */
 .chat-bubble canvas { position: absolute; left: 0; top: 0; z-index: -1; }
 .chat-line + .chat-line { margin-top: calc(2 * var(--font-pixel)); }
 .chat-draft { color: #6f6f6f; }
+/* Every caret is a box the line's height from its top, so the mark sits at one height
+   wherever it is: over a letter, alone, or after the last letter. That one takes no
+   room, so the bubble is the size of the text alone, and keeps it when it is said. */
+.chat-draft .caret { display: inline-block; vertical-align: top; height: 1em; }
+.chat-draft .caret-end { position: absolute; }
 /* Takes the keystrokes; the bubble shows what is typed. 16px keeps iOS from zooming. */
 #chat-input {
   position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0;
