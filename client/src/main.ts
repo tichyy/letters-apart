@@ -39,7 +39,8 @@ new Phaser.Game({
   // This small sprite scene needs no shaders; Canvas also avoids slow software WebGL.
   type: Phaser.CANVAS,
   parent: 'game',
-  backgroundColor: '#143f5b',
+  // See-through where speech bubbles are cut out, to show them behind (world-view.ts).
+  transparent: true,
   pixelArt: true,
   roundPixels: true,
   scale: { mode: Phaser.Scale.NONE, width: window.innerWidth, height: window.innerHeight },

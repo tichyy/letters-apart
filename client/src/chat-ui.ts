@@ -18,6 +18,15 @@ export interface BubbleAnchor {
   y: number;
 }
 
+/** A showing bubble's art and where it is on the page, in CSS pixels. */
+export interface BubbleHole {
+  art: HTMLCanvasElement;
+  left: number;
+  top: number;
+  /** The player's own bubble, which nothing in the world may cover. */
+  own: boolean;
+}
+
 interface BubbleParts {
   element: HTMLElement;
   /** The bubble's art, painted to its size (bubble-art.ts). */
@@ -45,7 +54,8 @@ export class ChatUI {
   private draftTimer?: number;
 
   constructor(
-    root: HTMLElement,
+    /** The bubbles go just behind this: the game cuts holes for them (world-view.ts). */
+    game: HTMLElement,
     private readonly send: (message: ClientMessage) => boolean,
     private readonly changed: () => void,
     /** Touch screens keep the keyboard up after sending, for the next line. */
@@ -62,7 +72,7 @@ export class ChatUI {
     // Focused only by opening the chat (T or the button), never by Tab.
     this.input.tabIndex = -1;
     layer.append(this.bubbles.left.element, this.bubbles.right.element, this.input);
-    root.append(layer);
+    game.before(layer);
 
     this.input.addEventListener('input', event => {
       // Cleaning mid-composition (accents, IMEs) would break it; compositionend does it.
@@ -144,9 +154,10 @@ export class ChatUI {
     return true;
   }
 
-  /** Each frame: a bubble over each character in view (undefined: not in view). */
-  render(anchors: Partial<Record<Side, BubbleAnchor>>): void {
-    if (!this.side) return;
+  /** Each frame: a bubble over each character in view (undefined: not in view).
+   * Returns the bubbles shown, for the game to cut out of the world above them. */
+  render(anchors: Partial<Record<Side, BubbleAnchor>>): BubbleHole[] {
+    if (!this.side) return [];
     const now = performance.now();
     // Fill both bubbles, then measure both, then place both together: every read
     // before any write, so the frame lays out once.
@@ -166,7 +177,7 @@ export class ChatUI {
       shown.push({ side, lines: bubble.lines });
     }
     // Nothing to measure: no reading styles or layout on the frames without bubbles.
-    if (!shown.length) return;
+    if (!shown.length) return [];
     const ratio = devicePixelRatio;
     // Device pixels per font pixel, a whole number (viewport.ts), and per pixel of
     // the bubble sheet, whose 3-pixel lines are one font pixel.
@@ -185,8 +196,9 @@ export class ChatUI {
       own: this.side, typing: this.opened, width: bounds.width, height: bounds.height,
       tipInset: tipInset * sheetPixel, tailHeight: tailHeight * sheetPixel, gap: edgeGap, previous: this.tails,
     });
+    const holes: BubbleHole[] = [];
     for (const { side, lines } of shown) {
-      const { element, text } = this.bubbles[side];
+      const { element, text, art } = this.bubbles[side];
       const placement = placements[side]!;
       this.tails[side] = placement.tail;
       lines.forEach((line, index) => {
@@ -194,11 +206,15 @@ export class ChatUI {
       });
       // What you type must never be hidden behind your partner's bubble.
       element.style.zIndex = side === this.side ? '1' : '';
-      element.style.left = `${snapToGrid(placement.left, ratio)}px`;
-      element.style.top = `${snapToGrid(placement.top, ratio)}px`;
+      const left = snapToGrid(placement.left, ratio);
+      const top = snapToGrid(placement.top, ratio);
+      element.style.left = `${left}px`;
+      element.style.top = `${top}px`;
       const box = boxes[side]!;
       this.paint(side, placement.tail, Math.round(box.width * ratio), Math.round(box.height * ratio), unit);
+      holes.push({ art, left: bounds.left + left, top: bounds.top + top, own: side === this.side });
     }
+    return holes;
   }
 
   private bubble(): BubbleParts {

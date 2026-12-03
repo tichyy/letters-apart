@@ -25,14 +25,14 @@ body:active, body:has(:active) {
 #game { position: fixed; inset: 0; touch-action: none; overflow: hidden; }
 /* The controls are HTML and would appear before the world: hold both back until
    the scene is built, then show them together. */
-:is(#game, #interface, dialog, dialog::backdrop) { transition: opacity 200ms ease-out; }
-body[data-loading] :is(#game, #interface) { opacity: 0; }
+:is(#game, #interface, #chat, dialog, dialog::backdrop) { transition: opacity 200ms ease-out; }
+body[data-loading] :is(#game, #interface, #chat) { opacity: 0; }
 /* Modal dialogs render in the top layer, which ancestor opacity doesn't reach, so
    hold them back directly; hidden also keeps them from being clicked or focused. */
 body[data-loading] :is(dialog, dialog::backdrop) { opacity: 0; visibility: hidden; }
-@media (prefers-reduced-motion: reduce) { :is(#game, #interface, dialog, dialog::backdrop) { transition: none; } }
+@media (prefers-reduced-motion: reduce) { :is(#game, #interface, #chat, dialog, dialog::backdrop) { transition: none; } }
 canvas { display: block; image-rendering: pixelated; }
-#interface {
+#interface, #chat {
   position: fixed; left: var(--viewport-left, 0px); top: var(--viewport-top, 0px);
   width: var(--viewport-width, 100vw); height: var(--viewport-height, 100dvh);
   pointer-events: none;
@@ -71,8 +71,9 @@ button:disabled { opacity: 0.6; cursor: var(--cursor-pointer); }
 /* Speech bubbles, from assets/player/speech_bubbles.png: bubble-art.ts paints each
    one, tail and all, into its canvas. The sheet's lines are 3 of its pixels thick:
    drawn one font pixel thick, they match the letters. chat-ui.ts places each bubble
-   so its tail's tip is just over a head, and opens it to the side with room. */
-#chat { position: absolute; inset: 0; pointer-events: none; }
+   so its tail's tip is just over a head, and opens it to the side with room. They sit
+   behind the game, which shows them through holes: the partner's under the foreground,
+   your own over everything (world-view.ts). */
 .chat-bubble {
   position: absolute;
   width: max-content; max-width: min(calc(120 * var(--font-pixel)), calc(100% - 16px));

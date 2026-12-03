@@ -59,7 +59,7 @@ export class WorldScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (!this.active || !this.connection.ready || !this.players.length) {
       // Reconnecting, you can keep typing: keep the bubbles where they were.
-      this.ui.chat.render(this.active && this.connection.side ? this.view.bubbleAnchors(this.connection.side) : {});
+      this.view.cutBubbles(this.ui.chat.render(this.active && this.connection.side ? this.view.bubbleAnchors(this.connection.side) : {}));
       this.ui.setHint('');
       this.ui.setGalleryAvailable(false);
       return;
@@ -72,7 +72,7 @@ export class WorldScene extends Phaser.Scene {
     const { pose } = frame;
     this.view.renderPlayers(this.players, this.connection.side!, pose, this.controls.direction(), delta);
     this.view.followPlayer(pose.x);
-    this.ui.chat.render(this.view.bubbleAnchors(this.connection.side!));
+    this.view.cutBubbles(this.ui.chat.render(this.view.bubbleAnchors(this.connection.side!)));
     const anchor = this.ui.noticeAnchor;
     if (anchor) {
       const { x, y } = this.view.noticeAnchor(anchor);

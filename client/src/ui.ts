@@ -89,7 +89,7 @@ export class UI {
     this.galleryButton = root.querySelector('#gallery')!;
     this.dropButton = root.querySelector('#drop')!;
     this.notice = root.querySelector('#notice')!;
-    this.chat = new ChatUI(root, send, () => this.events.dispatchEvent(new Event('capturechange')), coarsePointer);
+    this.chat = new ChatUI(document.getElementById('game')!, send, () => this.events.dispatchEvent(new Event('capturechange')), coarsePointer);
     root.append(this.panel);
     const chatButton = root.querySelector<HTMLButtonElement>('#chat-button')!;
     // Keep the chat field focused through the tap, so the button can close it too.

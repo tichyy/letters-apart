@@ -6,7 +6,7 @@ import { Viewport, type ViewLayout } from './viewport';
 import { DogFollower } from './dog-follower';
 import { PartnerPlayback } from './partner-playback';
 import { backgroundArt, cursorArt } from './art';
-import type { BubbleAnchor } from './chat-ui';
+import type { BubbleAnchor, BubbleHole } from './chat-ui';
 import { snapFollowerX, snapToGrid } from './pixel-grid';
 // Characters, dog, mailbox and houses in one atlas, packed by scripts/pack_sprites.py.
 import spritesImage from '../../assets/sprites/sprites.png';
@@ -23,6 +23,28 @@ const soilBottom = soilTop + 2 * 36 + 12;
 // Both two-frame rest animations match the character's 750 ms idle cycle.
 const dogRestFrameRate = 8 / 3;
 
+/**
+ * Speech bubbles are HTML behind the game's canvas. This cuts each one's shape out of
+ * what is drawn so far, at its depth: the partner's over the characters and under the
+ * foreground trees, which then draw over it as if it were in the world; your own over
+ * everything, so what you type is never hidden.
+ */
+class BubbleCutout extends Phaser.GameObjects.Extern {
+  /** In canvas pixels. */
+  holes: { art: HTMLCanvasElement; x: number; y: number }[] = [];
+
+  renderCanvas(renderer: Phaser.Renderer.Canvas.CanvasRenderer): void {
+    if (!this.holes.length) return;
+    const context = renderer.currentContext;
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalAlpha = 1;
+    context.globalCompositeOperation = 'destination-out';
+    for (const { art, x, y } of this.holes) context.drawImage(art, x, y);
+    context.restore();
+  }
+}
+
 export class WorldView {
   private sprites = new Map<Side, Phaser.GameObjects.Sprite>();
   private mailboxes = new Map<Side, Phaser.GameObjects.Sprite>();
@@ -35,6 +57,10 @@ export class WorldView {
   // Speed is the share of camera movement; drift is the layer's own movement, in world units per second.
   private scenery: { layer: RepeatingLayer; speed: number; drift: number }[] = [];
   private cursorLayout = '';
+  private partnerCutout!: BubbleCutout;
+  private ownCutout!: BubbleCutout;
+  /** The canvas's place on the page, read by bubbleAnchors before the chat lays out. */
+  private bubbleCanvas?: DOMRect;
 
   constructor(private scene: Phaser.Scene) {}
 
@@ -109,6 +135,10 @@ export class WorldView {
     this.dog = this.scene.add.sprite(world.desks.left - 52, groundY, 'sprites', 'dog-idle-1')
       .setOrigin(0.5, 1).setScale(2).setDepth(5).setAlpha(0.35).play('dog-idle');
 
+    // Characters are at depth 5, the foreground trees at 6, the soil (the topmost) at 9.
+    this.partnerCutout = this.scene.add.existing(new BubbleCutout(this.scene)).setDepth(5.5);
+    this.ownCutout = this.scene.add.existing(new BubbleCutout(this.scene)).setDepth(10);
+
     const viewport = new Viewport(this.scene, layout => this.resize(layout, playerX()));
     this.scene.events.once(Phaser.Scenes.Events.SHUTDOWN, viewport.attach());
   }
@@ -179,7 +209,7 @@ export class WorldView {
 
   /** Where each character's speech bubble points: just over its head, if it is in view. */
   bubbleAnchors(own: Side): Partial<Record<Side, BubbleAnchor>> {
-    const canvas = this.scene.game.canvas.getBoundingClientRect();
+    const canvas = this.bubbleCanvas = this.scene.game.canvas.getBoundingClientRect();
     const anchors: Partial<Record<Side, BubbleAnchor>> = {};
     for (const [side, sprite] of this.sprites) {
       // The head's top is 34 art pixels (68 world units) above the feet.
@@ -188,6 +218,22 @@ export class WorldView {
       if (side === own || (anchor.x >= canvas.left && anchor.x <= canvas.right)) anchors[side] = anchor;
     }
     return anchors;
+  }
+
+  /** Where to show the speech bubbles through the world, from their place on the page. */
+  cutBubbles(holes: BubbleHole[]): void {
+    this.partnerCutout.holes = [];
+    this.ownCutout.holes = [];
+    // Bubbles show only at anchors, so bubbleAnchors read the canvas this frame: reading
+    // it again here, after the chat moved its bubbles, would lay the page out twice.
+    const canvas = this.bubbleCanvas;
+    if (!holes.length || !canvas) return;
+    const scale = this.scene.scale.width / canvas.width;
+    for (const { art, left, top, own } of holes) {
+      (own ? this.ownCutout : this.partnerCutout).holes.push({
+        art, x: Math.round((left - canvas.left) * scale), y: Math.round((top - canvas.top) * scale),
+      });
+    }
   }
 
   /** World units to CSS pixels on the page, given the canvas's place on it. */

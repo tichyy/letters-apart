@@ -13,7 +13,7 @@ async function source(name) {
 // Exercise the real partner playback and its drawing without booting a canvas or DOM.
 const stubs = `
 const world=${JSON.stringify(world)};
-const Phaser={Scene:class{},Math:{Clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),Linear:(a,b,t)=>a+(b-a)*t}};
+const Phaser={Scene:class{},GameObjects:{Extern:class{}},Math:{Clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),Linear:(a,b,t)=>a+(b-a)*t}};
 const performance={now:()=>globalThis.networkTestTime};
 `;
 const code = stubs + await source('movement') + await source('pixel-grid') + await source('partner-playback') + await source('world-view');
