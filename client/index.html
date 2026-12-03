@@ -122,16 +122,8 @@
         font-family: 'GameFont', monospace; font-size: calc(16 * var(--font-pixel, 2px));
         line-height: 1.25; text-align: center; color: #fff1d6; text-shadow: 2px 2px 0 #132d32;
       }
-      /* Reduced motion: a resting dog with its toy on the ground, fading away. */
-      @media (prefers-reduced-motion: reduce) {
-        #loader .stage { animation: none; }
-        #loader .dog { background-image: var(--dog-idle-1); }
-        #loader .held { opacity: 1; background-image: var(--toy-held-2); transform: translate(28px, 64px); }
-        #loader .dog, #loader[data-leaving] :is(.hop, .dog, .held, .throw, .spin),
-        #loader[data-leaving] .hop::after { animation: none; }
-        #loader[data-leaving] .throw { visibility: hidden; }
-        #loader[data-leaving] { animation-delay: 0ms; }
-      }
+      /* No reduced-motion version: the dog is small, runs in place and is gone in
+         seconds, and a still dog looked like the page had hung. */
     </style>
   </head>
   <!-- Signing in becomes data-sign-in, set by the server (and the dev server), so the
