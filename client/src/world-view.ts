@@ -23,13 +23,13 @@ const soilBottom = soilTop + 2 * 36 + 12;
 // Both two-frame rest animations match the character's 750 ms idle cycle.
 const dogRestFrameRate = 8 / 3;
 // The toy's art is centred at (6, 16) of its frame. Lying flat, its bottom row is
-// 2 art pixels below that: 4 world units at its scale of 2.
-const toyLift = 4;
+// 2 art pixels below that: 4 world units at its scale of 2. It lies 4 units higher
+// still, in the grass rather than under it: half hidden by the tufts, like feet.
+const toyLift = 8;
 const toyOrigin = { x: 6 / 32, y: 16 / 32 };
-// The toy is too small to tuck into the grass like feet: there, it would vanish.
-// Lying on the ground, it is in front of the grass (8), under the soil (9). In the
-// air, over everything but speech bubbles, so it never vanishes behind a tree.
-const toyDepth = 8.5;
+// Lying on the ground, it is behind the grass (8), in front of the trees (6). In
+// the air, over everything but speech bubbles, so it never vanishes behind a tree.
+const toyDepth = 7.5;
 const toyFlyingDepth = 9.5;
 
 /**
@@ -261,14 +261,18 @@ export class WorldView {
     this.toyPlayback.push(toy, reset);
   }
 
+  /** Move the server's toy along its playback; the state to draw, once there is one. */
+  playToy(delta: number): Toy | undefined {
+    return this.toyPlayback.ready ? this.toyPlayback.advance(Math.min(delta, 100)) : undefined;
+  }
+
   /**
    * Draw the toy: where this player's hand has it, if it does (`holder` is then
-   * them while they hold it), or else where the server had it.
+   * them while they hold it), or else where the server's playback has it.
    */
-  renderToy(delta: number, hand?: { x: number; y: number; frame: number; holder: Side | null }): void {
-    if (!this.toyPlayback.ready) return;
-    const played = this.toyPlayback.advance(Math.min(delta, 100));
-    const { x, y, frame, holder } = hand ?? played;
+  renderToy(toy?: { x: number; y: number; frame: number; holder: Side | 'dog' | null }): void {
+    if (!toy) return;
+    const { x, y, frame, holder } = toy;
     this.toyShown = { x, y, holder };
     if (holder === 'dog') {
       // In its mouth, drawn with the dog wherever the dog is drawn, from art made to

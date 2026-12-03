@@ -180,3 +180,45 @@ def test_a_new_game_starts_with_the_toy_free_to_grab(tmp_path):
     game = Game(store)
     assert game.handle("left", {"type": "grab"}) == {"type": "grabbed", "ok": True}
     store.close()
+
+
+def test_the_answer_to_a_grab_names_the_grab_it_answers(game):
+    assert game.handle("left", {"type": "grab", "id": 7}) == {
+        "type": "grabbed", "ok": True, "id": 7,
+    }
+    assert game.handle("right", {"type": "grab", "id": "x"}) == {
+        "type": "grabbed", "ok": False,
+    }
+
+
+def test_toy_clicks_have_a_budget_of_their_own(game):
+    peer = Peer(socket=None, token="t")
+    taken = sum(peer.allow(kind) for _ in range(100) for kind in ("grab", "throw"))
+    assert 15 <= taken <= 30
+    # Clicking away at the toy never stops postcards and the rest getting through.
+    assert sum(peer.allow("interact") for _ in range(30)) == 20
+
+
+def test_grabs_over_budget_are_refused_so_the_hand_lets_go(game):
+    for attempt in range(5):  # However long the clicking goes on.
+        assert game.refuse("left", {"type": "grab", "id": attempt}) == {
+            "type": "grabbed", "ok": False, "id": attempt,
+        }
+        assert game.toy.holder is None
+
+
+def test_a_throw_over_budget_still_lets_go_of_the_toy(game):
+    assert grab(game, "left")["ok"]
+    assert game.refuse("left", {"type": "throw", "x": 1, "y": 0, "vx": 0, "vy": 0}) is None
+    assert game.toy.holder is None
+    # Someone else's stray throw over budget leaves the toy where it is.
+    assert grab(game, "right")["ok"]
+    game.refuse("left", {"type": "throw"})
+    assert game.toy.holder == "right"
+
+
+def test_other_messages_over_budget_ask_to_slow_down(game):
+    assert game.refuse("left", {"type": "hold"}) is None
+    assert game.refuse("left", {"type": "write", "requestId": "r"}) == {
+        "type": "error", "message": "Slow down a little.", "requestId": "r",
+    }

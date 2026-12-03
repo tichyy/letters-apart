@@ -238,3 +238,51 @@ def test_a_throw_while_it_runs_brakes_it_rather_than_freezing_it(game):
     before = game.dog.x
     game.step(DT)
     assert game.dog.x > before  # Still carried forward a little, slowing.
+
+
+@pytest.mark.parametrize("offset", [-30, -10, -3, 0, 3, 10, 15])
+def test_a_toy_dropped_at_its_feet_is_picked_up_without_running_off(game, offset):
+    # Between its body and its mouth, ahead or behind: no strip its mouth sweeps
+    # running at it covers the toy, so it ran back and forth past it.
+    dog = game.dog
+    start = dog.x
+    throw(game, "left", start + offset, y=0)
+    run_until(game, lambda: game.toy.holder == "dog", limit=60)
+    assert abs(dog.x - start) < 2 * MOUTH
+
+
+def test_a_toy_dropped_by_the_dog_at_the_edge_of_the_world_is_picked_up(game):
+    from server.dog import EDGE
+
+    game.dog.x = EDGE
+    game.dog.flip_x = True
+    throw(game, "left", EDGE + 6, y=0)
+    run_until(game, lambda: game.toy.holder == "dog", limit=60)
+
+
+def test_the_toy_is_always_carried_in_the_mouth_it_faces_with(game):
+    throw(game, "left", game.dog.x + 10, y=0)
+    right = game.players["right"]
+    right.x = 200  # Far behind it: it turns back with the toy.
+    game.dog.fetching_for = "right"
+    run_until(game, lambda: game.toy.holder == "dog", limit=60)
+    while game.toy.holder == "dog":
+        facing = -1 if game.dog.flip_x else 1
+        assert game.toy.x == pytest.approx(game.dog.x + facing * MOUTH)
+        game.step(DT)
+
+
+def test_a_greeting_due_when_a_fetch_starts_is_not_saved_for_later(game):
+    del game.peers["left"]
+    game.stop("left")
+    game.step(DT)
+    connect(game, "left")
+    game.step(DT)  # Back: the greeting is a beat away...
+    throw(game, "right", 650, vx=300, vy=-300)  # ...when a throw comes first.
+    run_until(game, lambda: game.dog.mode == "wait")
+    game.dog.wait_left = 0
+    game.step(DT)
+    assert not game.dog.fetching
+    for _ in range(60):
+        game.step(DT)
+        assert game.dog.jump_frame == 0
