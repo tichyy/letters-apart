@@ -38,6 +38,13 @@ export class LocalPrediction {
 
   constructor(private sender: Sender) {}
 
+  /** Where to stand before the server's first state, which then takes over. */
+  startAt(x: number): void {
+    if (this.reconciled) return;
+    this.local = { ...this.local, x };
+    this.previous = this.local;
+  }
+
   /** The newest predicted state, for deciding what the player can reach. */
   get position(): Motion { return this.local; }
 

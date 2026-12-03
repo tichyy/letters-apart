@@ -12,6 +12,8 @@ const anyCoarsePointer = matchMedia('(any-pointer: coarse)');
 const coarsePointer = () => anyCoarsePointer.matches;
 /** A date as it is written on the card, in the viewer's time zone: 26. 11. 2026. */
 const postcardDate = (date: Date) => `${date.getDate()}. ${date.getMonth() + 1}. ${date.getFullYear()}`;
+/** How long a built world waits for the server to place us before showing anyway. */
+const placeTimeout = 5000;
 
 interface LibraryPages {
   previous?: () => boolean;
@@ -48,6 +50,10 @@ export class UI {
   private galleryFront = true;
   private galleryIndex = 0;
   private libraryReader?: (cards: Postcard[], start: number, pages: LibraryPages) => void;
+  /** The loading screen stays until the world is built and we know our place in it. */
+  private worldBuilt = false;
+  private worldPlaced = false;
+  private worldShown = false;
   // The open compose dialog is locked while its postcard waits for the server.
   private get submitting(): boolean {
     return this.panel.open && this.panel.dataset.kind === 'compose' && this.outbox.waiting;
@@ -128,8 +134,28 @@ export class UI {
   /** The keyboard (or the screen) belongs to a dialog or the chat, not the game. */
   get captured(): boolean { return this.panel.open || this.chat.open; }
 
-  /** The world is built: show it and its controls together. */
-  revealWorld(): void {
+  /**
+   * The world is built. It shows once the server has also placed us in it (or asked
+   * where home is): shown any earlier, the camera would start at the world's left edge
+   * and jump to our home when the server answers. If the server doesn't answer, the
+   * world shows anyway after a while, at our home, while the connection keeps trying.
+   */
+  worldReady(): void {
+    this.worldBuilt = true;
+    setTimeout(() => this.placed(), placeTimeout);
+    this.revealWorld();
+  }
+
+  /** We know where we are: the server welcomed us, or a dialog asks for our home. */
+  private placed(): void {
+    this.worldPlaced = true;
+    this.revealWorld();
+  }
+
+  /** Show the world and its controls together, once both it and our place are ready. */
+  private revealWorld(): void {
+    if (!this.worldBuilt || !this.worldPlaced || this.worldShown) return;
+    this.worldShown = true;
     const loader = document.getElementById('loader');
     const show = () => { delete document.body.dataset.loading; };
     if (!loader) { show(); return; }
@@ -250,6 +276,7 @@ export class UI {
   }
 
   chooseHome(occupied = false): void {
+    this.placed();
     this.open('home', `
       <p class="eyebrow">LETTERS APART</p><h1>Which way is home?</h1>
       <p>${occupied ? 'That home has someone in it. Choose the other side.' : 'Two homes. A little distance. Something to say.'}</p>
@@ -264,6 +291,7 @@ export class UI {
   }
 
   replaced(side: Side): void {
+    this.placed();
     this.open('home', `
       <p class="eyebrow">LETTERS APART</p><h1>Playing somewhere else</h1>
       <p>Your home is open in another window or device.</p>
@@ -352,6 +380,7 @@ export class UI {
 
   connected(side: Side): void {
     this.side = side;
+    this.placed();
     this.chat.connected(side);
     this.outbox.resume(side);
   }

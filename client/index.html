@@ -12,9 +12,12 @@
       html { background: #143f5b; }
       /* Nothing to point at while signing in or loading: only typing, then waiting.
          Important, so the hand cursors in style.css can't show through before the
-         world appears. */
-      html:has(body:is([data-sign-in], [data-loading])),
-      html:has(body:is([data-sign-in], [data-loading])) * { cursor: none !important; }
+         world appears. The page itself takes :has (the loader lets the pointer through
+         to it); everything else goes by body, as :has on every element would be
+         matched again in each style update while playing. */
+      html:has(> body:is([data-sign-in], [data-loading])),
+      body:is([data-sign-in], [data-loading]),
+      body:is([data-sign-in], [data-loading]) * { cursor: none !important; }
       /* The server marks the page for signing in (see server/access.py): the loader
          waits for the passphrase. Past the sign-in, start.ts removes it. */
       body[data-sign-in] #loader, body:not([data-sign-in]) #sign-in { display: none; }
@@ -111,6 +114,13 @@
         57.1% { background-image: var(--dog-jump-5); }
         71.4% { background-image: var(--dog-jump-6); }
         85.7%, 100% { background-image: var(--dog-jump-7); }
+      }
+      /* The game failed to load (start.ts): the dog rests, and a note says what to do. */
+      #loader[data-failed] .dog { animation: none; background-image: var(--dog-idle-1); }
+      #loader .note {
+        position: absolute; left: 16px; right: 16px; top: calc(50% + 88px); margin: 0;
+        font-family: 'GameFont', monospace; font-size: calc(16 * var(--font-pixel, 2px));
+        line-height: 1.25; text-align: center; color: #fff1d6; text-shadow: 2px 2px 0 #132d32;
       }
       /* Reduced motion: a resting dog with its toy on the ground, fading away. */
       @media (prefers-reduced-motion: reduce) {

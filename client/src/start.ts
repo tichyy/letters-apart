@@ -1,5 +1,6 @@
 import favicon from '../../assets/favicon.png';
 import { signIn } from './sign-in';
+import { fontPixelFor } from './viewport';
 
 /**
  * The page's only script: the sign-in first when the server asks for it, then the game,
@@ -28,4 +29,27 @@ try {
   // session cookie): load the game as a page of its own, which also goes back to the
   // sign-in if signed out. Only from here, so a broken game can't reload forever.
   if (signingIn) location.reload();
+  else offerRetry();
+}
+
+/**
+ * The game didn't load: say so on the loading screen, where the dog stops to rest,
+ * and try again on any click, tap or key, or when the browser is back online. Trying
+ * again is a reload, which also goes back to the sign-in if the session ended.
+ */
+function offerRetry(): void {
+  const loader = document.getElementById('loader');
+  if (!loader) return;
+  document.documentElement.style.setProperty('--font-pixel', `${fontPixelFor(devicePixelRatio, matchMedia('(pointer: coarse)').matches)}px`);
+  const note = Object.assign(document.createElement('p'), {
+    className: 'note',
+    textContent: 'The game could not load. Tap or press any key to try again.',
+  });
+  loader.dataset.failed = '';
+  loader.setAttribute('aria-label', 'Loading failed');
+  loader.append(note);
+  // Something to press now: show the pointer again.
+  delete document.body.dataset.loading;
+  const retry = () => location.reload();
+  for (const type of ['pointerdown', 'keydown', 'online']) addEventListener(type, retry, { once: true });
 }

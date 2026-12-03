@@ -249,14 +249,51 @@ def sign_in_page(dist: Path) -> tuple[str, frozenset[str]]:
         if page.count(slot) != 1:
             raise RuntimeError(f"The built page needs one {slot} for signing in.")
     page = page.replace(LOADING_BODY, SIGN_IN_BODY)
-    files: set[str] = set()
-    pending = ["index.html"]
+    return page, frozenset(f"/{file}" for file in chunk_files(manifest, ["index.html"]))
+
+
+def chunk_files(manifest: dict, entries: list[str]) -> list[str]:
+    """The files the given chunks load as they run, in Vite's manifest: each chunk's
+    script, the chunks it imports, their styles and their assets."""
+    files: list[str] = []
+    pending = list(entries)
     while pending:
         chunk = manifest[pending.pop()]
-        files.add(chunk["file"])
-        files.update(chunk.get("css", []), chunk.get("assets", []))
+        for file in [chunk["file"], *chunk.get("css", []), *chunk.get("assets", [])]:
+            if file not in files:
+                files.append(file)
         pending.extend(key for key in chunk.get("imports", []) if manifest[key]["file"] not in files)
-    return page, frozenset(f"/{file}" for file in files)
+    return files
+
+
+# How each kind of game file is fetched, for a preload the fetch then reuses. Vite
+# loads scripts and styles without credentials ("crossorigin"); fonts are always
+# fetched that way. Phaser loads its images as blobs, which no preload matches (the
+# browser warns of an unused preload), so they are prefetched into the cache instead.
+PRELOADS = {
+    ".js": 'rel="modulepreload" crossorigin',
+    ".css": 'rel="preload" as="style" crossorigin',
+    ".ttf": 'rel="preload" as="font" type="font/ttf" crossorigin',
+    ".png": 'rel="prefetch"',
+}
+
+
+def game_preloads(manifest: dict) -> str:
+    """Links that start the game's own files with the page, once signed in. The page's
+    script imports the game only after it runs, so without them a first visit waits a
+    round trip for that script before the game's files start. Files the page's script
+    loads itself are left out. Styles are preloaded, not applied: a stylesheet link
+    would hold back the loading screen's first paint."""
+    if "index.html" not in manifest:
+        return ""
+    page = set(chunk_files(manifest, ["index.html"]))
+    games = manifest["index.html"].get("dynamicImports", [])
+    return "".join(
+        f'<link {PRELOADS[suffix]} href="/{file}">'
+        for file in chunk_files(manifest, games)
+        if (suffix := Path(file).suffix) in PRELOADS
+        and (file not in page or suffix not in (".js", ".css"))
+    )
 
 
 class AccessMiddleware:
