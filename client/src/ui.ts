@@ -6,10 +6,8 @@ import { PostcardOutbox } from './postcard-outbox';
 import { pinchedWidth, scrollAround } from './card-zoom';
 import { postcardArt, stampArt } from './art';
 import world from '../../world.json';
+import { onInputModeChange, usingTouch } from './input-mode';
 
-// Touch screens have no keyboard shortcuts to show.
-const anyCoarsePointer = matchMedia('(any-pointer: coarse)');
-const coarsePointer = () => anyCoarsePointer.matches;
 /** A date as it is written on the card, in the viewer's time zone: 26. 11. 2026. */
 const postcardDate = (date: Date) => `${date.getDate()}. ${date.getMonth() + 1}. ${date.getFullYear()}`;
 /** How long a built world waits for the server to place us before showing anyway. */
@@ -95,7 +93,7 @@ export class UI {
     this.galleryButton = root.querySelector('#gallery')!;
     this.dropButton = root.querySelector('#drop')!;
     this.notice = root.querySelector('#notice')!;
-    this.chat = new ChatUI(document.getElementById('game')!, send, () => this.events.dispatchEvent(new Event('capturechange')), coarsePointer);
+    this.chat = new ChatUI(document.getElementById('game')!, send, () => this.events.dispatchEvent(new Event('capturechange')), usingTouch);
     root.append(this.panel);
     const chatButton = root.querySelector<HTMLButtonElement>('#chat-button')!;
     // Keep the chat field focused through the tap, so the button can close it too.
@@ -104,9 +102,14 @@ export class UI {
     // The game canvas takes no focus, so tapping it wouldn't end typing by itself.
     document.getElementById('game')?.addEventListener('pointerdown', () => this.chat.close());
     this.hint.onclick = () => this.interact();
-    this.galleryButton.textContent = coarsePointer() ? 'Received postcards' : 'F · Received postcards';
+    // Played by touch, there are no keyboard shortcuts to show.
+    const label = () => {
+      this.galleryButton.textContent = usingTouch() ? 'Received postcards' : 'F · Received postcards';
+      this.dropButton.textContent = usingTouch() ? 'Hold to drop postcard' : 'Hold Q · Drop postcard';
+    };
+    label();
+    onInputModeChange(label);
     this.galleryButton.onclick = () => this.openLibrary();
-    this.dropButton.textContent = coarsePointer() ? 'Hold to drop postcard' : 'Hold Q · Drop postcard';
     this.dropButton.addEventListener('pointerdown', event => {
       if (event.button === 0) this.holdDrop(true);
     });
@@ -194,7 +197,7 @@ export class UI {
   // Called every frame: only touch the page when something changed, or the browser
   // works out its styles again each frame.
   setHint(text: string): void {
-    const label = coarsePointer() ? text.replace(/^E · /, '') : text;
+    const label = usingTouch() ? text.replace(/^E · /, '') : text;
     if (this.hint.hidden !== !text) this.hint.hidden = !text;
     if (this.hint.textContent !== label) this.hint.textContent = label;
   }
@@ -375,7 +378,7 @@ export class UI {
       }
       update();
     };
-    if (!matchMedia('(pointer: coarse)').matches) textarea.focus();
+    if (!usingTouch()) textarea.focus();
   }
 
   connected(side: Side): void {

@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { onInputModeChange, usingTouch } from './input-mode';
 
 /** World units per art pixel of the characters, as world-view.ts scales their sprites. */
 const characterScale = 2;
@@ -49,7 +50,6 @@ export class Viewport {
     const options = { signal: controller.signal };
     let frame = 0;
     let density: MediaQueryList | undefined;
-    const coarse = matchMedia('(pointer: coarse)');
     let lastPixelRatio = 0;
     let lastLayout = '';
 
@@ -65,7 +65,7 @@ export class Viewport {
       style.setProperty('--viewport-top', `${visual?.offsetTop ?? 0}px`);
 
       // The interface is laid out for 2px font pixels and scaled from there.
-      const fontPixel = fontPixelFor(window.devicePixelRatio || 1, coarse.matches);
+      const fontPixel = fontPixelFor(window.devicePixelRatio || 1, usingTouch());
       style.setProperty('--font-pixel', `${fontPixel}px`);
       style.setProperty('--ui-scale', String(fontPixel / 2));
 
@@ -79,7 +79,7 @@ export class Viewport {
         lastPixelRatio = pixelRatio;
       }
       const { width, height } = canvasSize(bounds.width, bounds.height, pixelRatio);
-      const cameraZoom = canvasZoomFor(pixelRatio, coarse.matches);
+      const cameraZoom = canvasZoomFor(pixelRatio, usingTouch());
       // Speech bubbles are drawn in the characters' art pixels (bubble-art.ts).
       style.setProperty('--art-pixel', `${characterScale * cameraZoom / pixelRatio}px`);
       const layout = `${width}:${height}:${pixelRatio}:${cameraZoom}`;
@@ -97,7 +97,7 @@ export class Viewport {
     const observer = new ResizeObserver(schedule);
     observer.observe(parent);
     window.addEventListener('resize', schedule, options);
-    coarse.addEventListener('change', schedule, options);
+    onInputModeChange(schedule, controller.signal);
     window.visualViewport?.addEventListener('resize', schedule, options);
     window.visualViewport?.addEventListener('scroll', schedule, options);
     update();

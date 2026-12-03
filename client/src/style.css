@@ -316,43 +316,42 @@ dialog[data-kind="compose"] .postcard-back :is(input, textarea)::placeholder {
 #form-error { margin: 12px 0 0; color: #fff1d6; text-align: center; }
 #form-error:empty { display: none; }
 
-@media (any-pointer: coarse) {
-  .touch-controls {
-    position: absolute; bottom: max(20px, env(safe-area-inset-bottom));
-    left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
-    display: flex; justify-content: space-between; align-items: end;
-  }
-  .movement-controls { display: flex; gap: 12px; }
-  .touch-controls #chat-button {
-    width: auto; height: 48px; padding: 0 calc(12px * var(--ui-scale)); align-self: center;
-    touch-action: manipulation;
-  }
-  .touch-controls button {
-    display: grid; place-items: center; width: 64px; height: 64px; padding: 0;
-    border: 0; border-radius: 0; background: transparent; box-shadow: none;
-    touch-action: none; -webkit-tap-highlight-color: transparent;
-  }
-  /* Crop each 13px control from its shared 128px canvas at a crisp 4x scale.
-     Keep both animation states in the same crop so the press offset is visible. */
-  .control-art {
-    width: 52px; height: 52px; background-repeat: no-repeat; background-size: 512px 512px;
-    image-rendering: pixelated; pointer-events: none;
-  }
-  [data-control="left"] .control-art { background-image: url('../../assets/ui/controls_left1.png'); background-position: -200px -228px; }
-  [data-control="right"] .control-art { background-image: url('../../assets/ui/controls_right1.png'); background-position: -260px -228px; }
-  [data-control="jump"] .control-art { background-image: url('../../assets/ui/controls_jump1.png'); background-position: -232px -228px; }
-  [data-control="left"][data-held] .control-art { background-image: url('../../assets/ui/controls_left2.png'); }
-  [data-control="right"][data-held] .control-art { background-image: url('../../assets/ui/controls_right2.png'); }
-  [data-control="jump"][data-held] .control-art { background-image: url('../../assets/ui/controls_jump2.png'); }
-  .bottom {
-    left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
-    bottom: calc(max(20px, env(safe-area-inset-bottom)) + 80px);
-    /* Side by side, each label wrapping within its own half: stacked, the upper
-       button covered the character at the mailbox. */
-    flex-wrap: nowrap; align-items: flex-end;
-  }
-  .interaction { min-height: 48px; max-width: 100%; min-width: 0; flex: 0 1 auto; }
+/* Played by touch (input-mode.ts), not merely on a device with a touchscreen. */
+:root[data-touch] .touch-controls {
+  position: absolute; bottom: max(20px, env(safe-area-inset-bottom));
+  left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
+  display: flex; justify-content: space-between; align-items: end;
 }
+:root[data-touch] .movement-controls { display: flex; gap: 12px; }
+:root[data-touch] .touch-controls #chat-button {
+  width: auto; height: 48px; padding: 0 calc(12px * var(--ui-scale)); align-self: center;
+  touch-action: manipulation;
+}
+:root[data-touch] .touch-controls button {
+  display: grid; place-items: center; width: 64px; height: 64px; padding: 0;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+/* Crop each 13px control from its shared 128px canvas at a crisp 4x scale.
+   Keep both animation states in the same crop so the press offset is visible. */
+:root[data-touch] .control-art {
+  width: 52px; height: 52px; background-repeat: no-repeat; background-size: 512px 512px;
+  image-rendering: pixelated; pointer-events: none;
+}
+:root[data-touch] [data-control="left"] .control-art { background-image: url('../../assets/ui/controls_left1.png'); background-position: -200px -228px; }
+:root[data-touch] [data-control="right"] .control-art { background-image: url('../../assets/ui/controls_right1.png'); background-position: -260px -228px; }
+:root[data-touch] [data-control="jump"] .control-art { background-image: url('../../assets/ui/controls_jump1.png'); background-position: -232px -228px; }
+:root[data-touch] [data-control="left"][data-held] .control-art { background-image: url('../../assets/ui/controls_left2.png'); }
+:root[data-touch] [data-control="right"][data-held] .control-art { background-image: url('../../assets/ui/controls_right2.png'); }
+:root[data-touch] [data-control="jump"][data-held] .control-art { background-image: url('../../assets/ui/controls_jump2.png'); }
+:root[data-touch] .bottom {
+  left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 80px);
+  /* Side by side, each label wrapping within its own half: stacked, the upper
+     button covered the character at the mailbox. */
+  flex-wrap: nowrap; align-items: flex-end;
+}
+:root[data-touch] .interaction { min-height: 48px; max-width: 100%; min-width: 0; flex: 0 1 auto; }
 
 @media (max-width: 600px) {
   dialog { padding: calc(22px * var(--ui-scale)); }

@@ -1,6 +1,7 @@
 import favicon from '../../assets/favicon.png';
 import { signIn } from './sign-in';
 import { fontPixelFor } from './viewport';
+import { usingTouch } from './input-mode';
 
 /**
  * The page's only script: the sign-in first when the server asks for it, then the game,
@@ -40,7 +41,7 @@ try {
 function offerRetry(): void {
   const loader = document.getElementById('loader');
   if (!loader) return;
-  document.documentElement.style.setProperty('--font-pixel', `${fontPixelFor(devicePixelRatio, matchMedia('(pointer: coarse)').matches)}px`);
+  document.documentElement.style.setProperty('--font-pixel', `${fontPixelFor(devicePixelRatio, usingTouch())}px`);
   const note = Object.assign(document.createElement('p'), {
     className: 'note',
     textContent: 'The game could not load. Tap or press any key to try again.',

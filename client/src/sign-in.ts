@@ -1,6 +1,7 @@
 import { renderCaret } from './caret';
 import { masked } from './passphrase';
 import { fontPixelFor } from './viewport';
+import { onInputModeChange, usingTouch } from './input-mode';
 import './sign-in.css';
 
 /**
@@ -15,13 +16,12 @@ export function signIn(): Promise<string> {
   document.title = `${title} · Sign in`;
 
   // The same letter size as in the game.
-  const coarse = matchMedia('(pointer: coarse)');
   const scale = () => {
-    document.documentElement.style.setProperty('--font-pixel', `${fontPixelFor(devicePixelRatio, coarse.matches)}px`);
+    document.documentElement.style.setProperty('--font-pixel', `${fontPixelFor(devicePixelRatio, usingTouch())}px`);
   };
   scale();
   addEventListener('resize', scale, { signal });
-  coarse.addEventListener('change', scale, { signal });
+  onInputModeChange(scale, signal);
 
   const form = document.querySelector<HTMLFormElement>('#sign-in')!;
   const input = form.querySelector<HTMLInputElement>('#code')!;
