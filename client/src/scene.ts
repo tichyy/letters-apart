@@ -25,11 +25,14 @@ export class WorldScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Until the server answers, look at our home, where a new player starts.
+    const side = this.connection.side;
+    if (side) this.prediction.startAt(world.desks[side]);
     this.view.create(() => this.prediction.position.x);
     const detachControls = this.controls.attach(() => this.stop(), () => this.prediction.resetClock());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, detachControls);
     this.active = true;
-    this.ui.revealWorld();
+    this.ui.worldReady();
   }
 
   receive(message: Message): void {

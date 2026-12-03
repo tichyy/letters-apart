@@ -156,3 +156,18 @@ test("Phaser reports real elapsed time on a slow device, even right after loadin
     globalThis.window = previousWindow;
   }
 });
+
+test('before the server answers, the player stands where asked; its first state then takes over without a slide', () => {
+  const sent = [];
+  const prediction = new LocalPrediction({ send(message) { sent.push(message); return true; } });
+  const controls = { direction: () => 0, jump: () => false };
+  prediction.startAt(world.desks.right);
+  assert.equal(prediction.position.x, world.desks.right);
+  prediction.reconcile(player(1500), true);
+  assert.equal(prediction.position.x, 1500);
+  const frame = prediction.advance(dt, controls);
+  assert.equal(frame.pose.x, 1500);
+  // Once placed by the server, a late startAt changes nothing.
+  prediction.startAt(world.desks.left);
+  assert.equal(prediction.position.x, 1500);
+});
