@@ -175,7 +175,12 @@ class Access:
             != "application/x-www-form-urlencoded"
         ):
             return reject("Please use the sign-in form.", 415)
-        if not self.admit(request.client.host if request.client else ""):
+        # Railway's edge overwrites X-Real-IP with the caller's address; X-Forwarded-For
+        # keeps entries the caller wrote, so a limit keyed on it can be dodged.
+        client = request.headers.get("x-real-ip") or (
+            request.client.host if request.client else ""
+        )
+        if not self.admit(client):
             response = reject("Too many attempts. Please wait a minute.", 429)
             response.headers["Retry-After"] = "60"
             return response
