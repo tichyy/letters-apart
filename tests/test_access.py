@@ -439,6 +439,18 @@ def test_login_limit_is_per_client(private_app):
     assert sign_in(player).status_code == 303
 
 
+def test_login_limit_ignores_forged_forwarded_for(private_app):
+    # One caller (Railway's X-Real-IP) writing a new X-Forwarded-For every time.
+    client = TestClient(private_app, base_url=ORIGIN, headers={"X-Real-IP": "203.0.113.7"})
+    for attempt in range(20):
+        client.headers["X-Forwarded-For"] = f"198.51.100.{attempt}"
+        assert sign_in(client, "wrong").status_code == 401
+    client.headers["X-Forwarded-For"] = "198.51.100.99"
+    assert sign_in(client).status_code == 429
+    other = TestClient(private_app, base_url=ORIGIN, headers={"X-Real-IP": "192.0.2.4"})
+    assert sign_in(other).status_code == 303
+
+
 def test_login_has_a_global_ceiling(private_app, monkeypatch):
     monkeypatch.setattr("server.access.ATTEMPTS_TOTAL", 3)
     for host in ("203.0.113.1", "203.0.113.2", "203.0.113.3"):

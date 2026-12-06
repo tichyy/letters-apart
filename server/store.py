@@ -7,6 +7,10 @@ from pathlib import Path
 
 # The card a player has written but not yet delivered or dropped.
 CARRIED = "sender = ? AND delivered_at IS NULL AND deleted_at IS NULL"
+# A photo no postcard holds: a draft's, still pending.
+UNATTACHED = "id NOT IN (SELECT image_id FROM postcards WHERE image_id IS NOT NULL)"
+# A deleted postcard's photo is kept this long, so a misclick can still be undone.
+DELETED_PHOTO_SECONDS = 7 * 86400
 
 
 class Store:
@@ -141,8 +145,8 @@ class Store:
         with self.db:
             if image_id:
                 image = self.db.execute(
-                    """SELECT 1 FROM images WHERE id = ? AND sender = ? AND owner = ?
-                       AND expires_at > ?""",
+                    f"""SELECT 1 FROM images WHERE id = ? AND sender = ? AND owner = ?
+                       AND expires_at > ? AND {UNATTACHED}""",
                     (image_id, side, owner, int(time.time())),
                 ).fetchone()
                 if not image:
@@ -286,7 +290,7 @@ class Store:
         with self.db:
             return (
                 self.db.execute(
-                    "UPDATE images SET expires_at = 0 WHERE id = ? AND sender = ? AND owner = ? AND expires_at IS NOT NULL",
+                    f"UPDATE images SET expires_at = 0 WHERE id = ? AND sender = ? AND owner = ? AND expires_at IS NOT NULL AND {UNATTACHED}",
                     (image_id, side, owner),
                 ).rowcount
                 > 0
@@ -302,10 +306,16 @@ class Store:
         ]
 
     def forget_image(self, image_id: str) -> None:
+        now = int(time.time())
         with self.db:
+            # A deleted postcard still points at its photo; let go of it first.
             self.db.execute(
-                "DELETE FROM images WHERE id = ? AND expires_at <= ?",
-                (image_id, int(time.time())),
+                """UPDATE postcards SET image_id = NULL WHERE image_id = (
+                   SELECT id FROM images WHERE id = ? AND expires_at <= ?)""",
+                (image_id, now),
+            )
+            self.db.execute(
+                "DELETE FROM images WHERE id = ? AND expires_at <= ?", (image_id, now)
             )
 
     def image_ids(self) -> set[str]:
@@ -313,7 +323,7 @@ class Store:
 
     def image_capacity(self, side: str, byte_limit: int) -> bool:
         pending = self.db.execute(
-            "SELECT COUNT(*) FROM images WHERE sender = ? AND expires_at IS NOT NULL",
+            f"SELECT COUNT(*) FROM images WHERE sender = ? AND expires_at IS NOT NULL AND {UNATTACHED}",
             (side,),
         ).fetchone()[0]
         size = self.db.execute("SELECT COALESCE(SUM(size), 0) FROM images").fetchone()[
@@ -330,10 +340,17 @@ class Store:
             )
 
     def delete(self, side: str, postcard_id: int) -> None:
+        """Hide a received postcard. The row stays, so it can be restored by hand: clear
+        its deleted_at, and its photo's expires_at within DELETED_PHOTO_SECONDS, after
+        which photo cleanup frees the photo."""
+        received = "id = ? AND sender != ? AND delivered_at IS NOT NULL AND deleted_at IS NULL"
         with self.db:
             self.db.execute(
-                """UPDATE postcards SET deleted_at = CURRENT_TIMESTAMP
-                   WHERE id = ? AND sender != ? AND delivered_at IS NOT NULL AND deleted_at IS NULL""",
+                f"UPDATE images SET expires_at = ? WHERE id = (SELECT image_id FROM postcards WHERE {received})",
+                (int(time.time()) + DELETED_PHOTO_SECONDS, postcard_id, side),
+            )
+            self.db.execute(
+                f"UPDATE postcards SET deleted_at = CURRENT_TIMESTAMP WHERE {received}",
                 (postcard_id, side),
             )
 
