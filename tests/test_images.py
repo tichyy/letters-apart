@@ -413,6 +413,43 @@ def test_failed_cleanup_retains_quota_and_retries_without_blocking_other_files(
     asyncio.run(check())
 
 
+def test_deleted_postcard_keeps_its_photo_a_week_then_frees_it(tmp_path):
+    async def check():
+        with closing(Store(tmp_path / "cards.sqlite3")) as store:
+            storage = MemoryImages()
+            service = ImageService(Game(store), storage, 64 * 1024 * 1024)
+            owner = session_owner("left", TOKEN)
+            storage.save(PHOTO_ID, b"photo")
+            store.add_image(PHOTO_ID, "left", owner, 10, 10, 1000)
+            store.write("left", "With a photo", image_id=PHOTO_ID, owner=owner)
+            store.deliver("left")
+            card = store.inbox("right")[0]
+            store.delete("right", card["id"])
+            expires = store.db.execute("SELECT expires_at FROM images").fetchone()[0]
+            assert abs(expires - (time.time() + 7 * 86400)) < 60
+            # Kept for the week: not cleaned, gone from the recipient's view, and not
+            # mistaken for a draft (no early discard, no pending slot taken).
+            await service.cleanup()
+            assert PHOTO_ID in storage.data
+            assert not store.image_for(PHOTO_ID, "right", session_owner("right", RIGHT_TOKEN))
+            assert not store.retire_image(PHOTO_ID, "left", owner)
+            store.add_image("d" * 32, "left", owner, 10, 10, 1000)
+            assert store.image_capacity("left", service.byte_limit)
+            # A week on, cleanup frees it; the postcard itself stays, still deleted.
+            with store.db:
+                store.db.execute(
+                    "UPDATE images SET expires_at = 0 WHERE id = ?", (PHOTO_ID,)
+                )
+            await service.cleanup()
+            assert PHOTO_ID not in storage.data and PHOTO_ID not in store.image_ids()
+            row = store.db.execute(
+                "SELECT image_id, deleted_at FROM postcards WHERE id = ?", (card["id"],)
+            ).fetchone()
+            assert row["image_id"] is None and row["deleted_at"] is not None
+
+    asyncio.run(check())
+
+
 def test_injected_storage_and_failed_discard_are_recoverable(tmp_path):
     storage = MemoryImages()
     app = create_app(tmp_path / "cards.sqlite3", image_storage=storage)
