@@ -12,6 +12,20 @@
   "tickRate": 60,
   "radius": 44,
   "maxThrow": 700,
+  "inputBatch": 8,
+  "maxBufferedInputs": 120,
+  "toy": {
+    "frames": 8,
+    "flat": [1, 5],
+    "heldFrame": 3,
+    "bounceAbove": 120,
+    "bounceKeep": 0.35,
+    "bounceSlide": 0.5,
+    "friction": 900,
+    "wallKeep": 0.5,
+    "spinPerSpeed": 0.043333333333333335,
+    "minSpin": 8
+  },
   "desks": { "left": 112, "right": 3248 },
   "mailboxes": { "left": 216, "right": 3144 }
 }

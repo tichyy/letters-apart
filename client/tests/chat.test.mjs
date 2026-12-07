@@ -1,22 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import chat from '../../chat.json';
 import { ChatLog, chatWidth, cleanChat, fitEdit, lineLifetime } from '../src/chat.ts';
+import fixture from '../../tests/fixtures/chat.json';
 
 const line = (side, id, text, remaining = 5000) => ({ side, id, text, remaining });
 const texts = bubble => bubble.lines.map(line => line.text);
 
-test('cleaning matches the server: Czech kept, emoji dropped, whitespace flattened', () => {
-  // The same case as tests/test_chat.py.
-  assert.equal(cleanChat('Ahoj, jak se máš? Čau 👋\tŽluťoučký\n'), 'Ahoj, jak se máš? Čau  Žluťoučký ');
-  assert.equal(cleanChat('c\u030c'), 'č');
+test('cleaning matches the server, case for case', () => {
+  // The server cleans these (tests/test_chat_parity.py): Czech kept, emoji dropped,
+  // every kind of whitespace flattened, and lines cut at 600 pixels.
+  for (const [text, cleaned] of fixture) assert.equal(cleanChat(text), cleaned, JSON.stringify(text));
 });
 
-test('the limit is the text\'s width, so narrow letters fit more of them', () => {
-  // The same cases as tests/test_chat.py: 600 pixels.
-  assert.equal(cleanChat('m'.repeat(120)), 'm'.repeat(100));
-  assert.equal(cleanChat('x'.repeat(200)), 'x'.repeat(150));
-  assert.equal(cleanChat('i'.repeat(400)), 'i'.repeat(300));
-  assert.equal(cleanChat('i'.repeat(299) + 'm'), 'i'.repeat(299));
+test('every character JavaScript takes for whitespace is shared with the server', () => {
+  const shared = new Set(chat.whitespace);
+  for (let code = 0; code < 0x110000; code++) {
+    const character = String.fromCodePoint(code);
+    if (/\s/u.test(character)) assert.ok(shared.has(character), code.toString(16));
+  }
+});
+
+test('narrow letters fit more of them in a line', () => {
   assert.equal(chatWidth('mi x'), 6 + 2 + 5 + 4);
 });
 

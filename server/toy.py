@@ -4,25 +4,29 @@ import math
 from dataclasses import dataclass
 from typing import Literal
 
+from .world import WORLD
+
 # Where it starts: on the ground by the left house, between it and the mailbox.
 START_OFFSET = 48
+# Its flight, shared with the client's copy (client/src/toy-physics.ts):
+TOY = WORLD["toy"]
 # Its spin frames, a full turn in eight. Lying flat, it shows one of these two.
-FRAMES = 8
-FLAT = (1, 5)
+FRAMES = TOY["frames"]
+FLAT = tuple(TOY["flat"])
 # A landing faster than this bounces, keeping this share of its speed upward and
 # this share along the ground; slower, it settles.
-BOUNCE_ABOVE = 120
-BOUNCE_KEEP = 0.35
-BOUNCE_SLIDE = 0.5
+BOUNCE_ABOVE = TOY["bounceAbove"]
+BOUNCE_KEEP = TOY["bounceKeep"]
+BOUNCE_SLIDE = TOY["bounceSlide"]
 # Sliding along the ground slows it down at this rate.
-FRICTION = 900
+FRICTION = TOY["friction"]
 # Hitting the edge of the world turns it back, at this share of its speed.
-WALL_KEEP = 0.5
+WALL_KEEP = TOY["wallKeep"]
 # Spin, in frames a second: in proportion to its speed, at least this.
-SPIN_PER_SPEED = 13 / 300
-MIN_SPIN = 8
+SPIN_PER_SPEED = TOY["spinPerSpeed"]
+MIN_SPIN = TOY["minSpin"]
 # Held, it dangles head down.
-HELD_FRAME = 3
+HELD_FRAME = TOY["heldFrame"]
 # A holder silent this many seconds has lost it: it drops where it is.
 HELD_SILENCE = 10
 # The holder while the dog has it in its mouth.

@@ -8,10 +8,10 @@ const stepTime = 1000 / world.tickRate;
 // for ~4 s. The fixed-step simulation needs real elapsed time, and blending between
 // steps already keeps uneven frames smooth.
 export const frameTiming = { target: world.tickRate, smoothStep: false };
-// Matches the server's MAX_BUFFERED_INPUTS: how far prediction may run ahead of it.
-const maxPending = 2 * world.tickRate;
+// How far prediction may run ahead of the server: as many inputs as it will queue.
+const maxPending = world.maxBufferedInputs;
 // The server accepts at most this many inputs per message.
-const batchSize = 8;
+const batchSize = world.inputBatch;
 // Longest frame simulated at once, so a long pause doesn't replay as one burst.
 const maxFrameMs = 100;
 

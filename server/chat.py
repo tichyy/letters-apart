@@ -5,7 +5,6 @@ restart. Drafts are only what a player is typing right now.
 """
 
 import json
-import re
 import time
 import unicodedata
 from collections import deque
@@ -26,13 +25,14 @@ WIDTHS = {
 # Longer than any line a client sends (it cleans as you type), so a raw message
 # this long is not from the game.
 MAX_RAW_LENGTH = 4 * CHAT["maxWidth"] // min(WIDTHS.values())
-WHITESPACE = re.compile(r"\s")
+# Every character either side takes for whitespace, shared with client/src/chat.ts.
+SPACES = {ord(character): " " for character in CHAT["whitespace"]}
 
 
 def clean(text: str) -> str:
     """Keep what the font can draw, with any whitespace as a plain space, up to the
     width limit. client/src/chat.ts cleans the same way while the player types."""
-    text = WHITESPACE.sub(" ", unicodedata.normalize("NFC", text))
+    text = unicodedata.normalize("NFC", text).translate(SPACES)
     kept, used = [], 0
     for character in text:
         width = WIDTHS.get(character)
