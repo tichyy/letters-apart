@@ -288,7 +288,7 @@ class Game:
                 owner.facing if owner.moving else 0,
                 DOG_OWNER in self.peers,
                 1 / WORLD["tickRate"],
-                Errand(self.toy, self.position, DOG_OWNER),
+                Errand(self.toy, self.position, DOG_OWNER, self.rally.streak > 0),
             )
 
     async def run(self) -> None:
