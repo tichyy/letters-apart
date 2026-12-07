@@ -1,13 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
-
-const source = await readFile(new URL('../src/bubble-layout.ts', import.meta.url), 'utf8');
-const code = ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-}).outputText;
-const { layoutBubbles } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+import { layoutBubbles } from '../src/bubble-layout.ts';
 
 const options = { own: 'left', typing: false, width: 1280, height: 720, tailHeight: 12, gap: 8 };
 const box = (x, width = 240, height = 44, y = 400) => ({ x, y, width, height, tipInset: 10 });

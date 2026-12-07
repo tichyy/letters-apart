@@ -1,17 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
-
-const world = JSON.parse(await readFile(new URL('../../world.json', import.meta.url), 'utf8'));
-async function source(name) {
-  const text = await readFile(new URL(`../src/${name}.ts`, import.meta.url), 'utf8');
-  return ts.transpileModule(text, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-  }).outputText.replace(/^import .*;\n/gm, '').replace(/^export \{\};\n/gm, '');
-}
-const code = `const world=${JSON.stringify(world)};\n` + await source('toy-physics') + await source('toy-hand');
-const { ToyHand, stepToy } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+import world from '../../world.json';
+import { ToyHand } from '../src/toy-hand.ts';
+import { stepToy } from '../src/toy-physics.ts';
 
 const toyAt = (x, y = 0, holder = null) => ({ x, y, holder });
 const step = 1000 / 60;

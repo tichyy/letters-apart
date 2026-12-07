@@ -1,17 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
-
-// The outbox's only runtime import is randomId; supply a counting one so tests can
-// tell requests apart.
-const source = await readFile(new URL('../src/postcard-outbox.ts', import.meta.url), 'utf8');
-const code = `let ids = 0;
-const randomId = () => String(++ids).padStart(32, '0');
-${ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-}).outputText.replace(/^import .*;\n/gm, '')}`;
-const { PostcardOutbox } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+import { PostcardOutbox } from '../src/postcard-outbox.ts';
 
 const card = {
   title: 'Hi', body: 'Wish you were here', stamp: 2, to: 'Babi', from: 'Míša',

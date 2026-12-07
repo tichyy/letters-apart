@@ -93,6 +93,14 @@ export interface ChatLine {
   remaining: number;
 }
 
+/** How the server closes the socket, where the client acts on which close it is
+ * (server/closes.py): [code, reason]. */
+export const closes = {
+  signIn: [1008, 'Sign in to play.'],
+  resync: [4000, 'Resynchronizing.'],
+  replaced: [4001, 'Opened in another window.'],
+} as const;
+
 /** Everything the client sends over the game socket, after its 'hello'. */
 export type ClientMessage =
   | { type: 'input'; inputs: Input[] }

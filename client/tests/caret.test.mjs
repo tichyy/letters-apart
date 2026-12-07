@@ -1,18 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
-
-// Imports (caret.css) are dropped: only the pure functions are tested here.
-async function load(file) {
-  const source = await readFile(new URL(`../src/${file}`, import.meta.url), 'utf8');
-  const code = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-  }).outputText.replace(/^import .*;\n/gm, '');
-  return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-}
-const { caretParts } = await load('caret.ts');
-const { masked } = await load('passphrase.ts');
+import { caretParts } from '../src/caret.ts';
+import { masked } from '../src/passphrase.ts';
 
 test('the caret marks the letter after it, or a space at the end', () => {
   assert.deepEqual(caretParts('ahoj', 0), ['', 'a', 'hoj']);

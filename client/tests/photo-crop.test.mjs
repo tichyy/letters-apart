@@ -1,15 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
-
-const source = await readFile(new URL('../src/photo-crop.ts', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-});
-const { defaultCrop, photoLayout, panPhoto, zoomPhoto, validCrop } = await import(
-  `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`
-);
+import { defaultCrop, photoLayout, panPhoto, zoomPhoto, validCrop } from '../src/photo-crop.ts';
 
 test('portrait and landscape photos fill the card and cannot be dragged past an edge', () => {
   const viewport = { width: 522, height: 384 };

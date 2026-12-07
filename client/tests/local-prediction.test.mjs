@@ -1,24 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import ts from 'typescript';
-
-// Load the module with its one runtime dependency, the shared physics, the same way
-// movement-parity.test.mjs loads that.
-const world = JSON.parse(await readFile(new URL('../../world.json', import.meta.url), 'utf8'));
-async function source(name) {
-  const text = await readFile(new URL(`../src/${name}.ts`, import.meta.url), 'utf8');
-  return ts.transpileModule(text, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-  }).outputText.replace(/^import .*;\n/gm, '');
-}
-const code = `
-const world=${JSON.stringify(world)};
-const Phaser={Math:{Clamp:(v,a,b)=>Math.max(a,Math.min(b,v))}};
-${await source('movement')}
-${await source('local-prediction')}`;
-const { LocalPrediction, frameTiming } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+import world from '../../world.json';
+import { LocalPrediction, frameTiming } from '../src/local-prediction.ts';
 
 const dt = 1000 / 60;
 const player = (x = world.desks.left, ack = 0, extra = {}) => ({

@@ -1,15 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
-
-const source = await readFile(new URL('../src/viewport.ts', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-});
-// The functions under test import nothing; the rest of the module isn't run here.
-const pure = outputText.replace(/^import .*;\n/gm, '');
-const { canvasSize, canvasZoomFor, fontPixelFor } = await import(`data:text/javascript;base64,${Buffer.from(pure).toString('base64')}`);
+import { canvasSize, canvasZoomFor, fontPixelFor } from '../src/viewport.ts';
 
 const browserZoomLevels = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
 const displayScales = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.625, 3];

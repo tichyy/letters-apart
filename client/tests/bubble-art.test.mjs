@@ -1,13 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
-
-const source = await readFile(new URL('../src/bubble-art.ts', import.meta.url), 'utf8');
-const code = ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-}).outputText;
-const { bubbleCells, Cell, tailHeight, tipInset } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+import { bubbleCells, Cell, tailHeight, tipInset } from '../src/bubble-art.ts';
 
 // The .chat-bubble padding in style.css, in art pixels: the text sits inside it.
 const padding = { x: 7, y: 5 };

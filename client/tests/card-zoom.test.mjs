@@ -1,14 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
-
-const source = await readFile(new URL('../src/card-zoom.ts', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-});
-const { cardWidth, maxCardZoom, pinchedWidth, scrollAround } =
-  await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
+import { cardWidth, maxCardZoom, pinchedWidth, scrollAround } from '../src/card-zoom.ts';
 
 test('the card grows and shrinks with the fingers', () => {
   // A 390px phone's dialog is 358px wide: fingers twice as far apart double the card.

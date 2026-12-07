@@ -1,15 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
+import { Connection } from '../src/connection.ts';
 
 // A phone opening the camera backgrounds the page; the server then drops the game
 // connection. These tests drive the real Connection with a fake socket and fetch.
-const source = await readFile(new URL('../src/connection.ts', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-});
-const { Connection } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
 
 const sockets = [];
 class FakeSocket {
