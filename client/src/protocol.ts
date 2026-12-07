@@ -98,8 +98,8 @@ export type ClientMessage =
   | { type: 'input'; inputs: Input[] }
   // `after`: the last input sent before it, so the server acts where the player stood.
   | { type: 'interact' | 'gallery' | 'stop'; after: number }
-  // `id`: which grab this is, for the answer to name.
-  | { type: 'grab'; id: number }
+  // `requestId`: which grab this is, for the answer to name.
+  | { type: 'grab'; requestId: string }
   // Letting go of the toy, where it is, at the hand's speed (vx, vy: units a second).
   | { type: 'throw'; x: number; y: number; vx: number; vy: number }
   // Where the held toy is now. Not sequenced: the server allows for the difference.
@@ -125,7 +125,7 @@ export type Message =
   | { type: 'gallery'; postcards: Postcard[]; page: number; hasMore: boolean }
   | { type: 'mailbox_used'; side: Side }
   // The answer to a grab: whether the toy is ours.
-  | { type: 'grabbed'; ok: boolean; id?: number }
+  | { type: 'grabbed'; ok: boolean; requestId?: string }
   | { type: 'delivered'; sender: Side; recipient: Side }
   | { type: 'error'; message: string; requestId?: string }
   | { type: 'occupied' }

@@ -17,6 +17,7 @@ from fastapi import WebSocket
 from .chat import MAX_RAW_LENGTH, Chat, clean
 from .dog import Dog, Errand
 from .toy import Toy
+from .closes import RESYNC
 from .images import IMAGE_ID
 from .store import Store, session_owner
 
@@ -38,19 +39,14 @@ HOLD_BURST = 40
 # Grabs and throws: each is one press of a button, but quick clicking adds up.
 TOY_RATE = 10
 TOY_BURST = 20
-# Message kinds with a budget of their own: (rate, burst). Every other kind but
-# movement shares the general one.
+# Each kind of message spends one of these budgets, (rate, burst): see MESSAGES.
 BUDGETS = {
+    "general": (MESSAGE_RATE, MESSAGE_BURST),
     "say": (CHAT_RATE, CHAT_BURST),
     "draft": (DRAFT_RATE, DRAFT_BURST),
     "hold": (HOLD_RATE, HOLD_BURST),
     "toy": (TOY_RATE, TOY_BURST),
 }
-# Kinds that share a budget of their own.
-BUDGET_OF = {"grab": "toy", "throw": "toy"}
-# Over budget, these are dropped without a reply: the next draft repeats the whole
-# text, the next hold the whole position.
-QUIET = ("draft", "hold")
 # How far a client's inputs may run ahead of the server: the input queue limit, and
 # the catch-up allowance a stalled connection earns. They must match, or a backlog
 # larger than the allowance never drains and the player stays permanently delayed.
@@ -62,9 +58,6 @@ HEALTHY_WITHIN = 1.0
 MAX_WORLD_CATCH_UP = 6
 # Whose dog it is.
 DOG_OWNER = "left"
-# Interactions wait for the movement sent before them, so they use the position the
-# player saw on screen. "stop" waits for every input received.
-SEQUENCED = ("interact", "gallery", "stop")
 logger = logging.getLogger(__name__)
 
 
@@ -126,7 +119,6 @@ class Peer:
     # Set once this connection must end; its handler closes the socket with `closing`.
     dropped: asyncio.Event = field(default_factory=asyncio.Event)
     closing: tuple[int, str] | None = None
-    budget: Bucket = field(default_factory=lambda: Bucket(MESSAGE_RATE, MESSAGE_BURST))
     budgets: dict[str, Bucket] = field(
         default_factory=lambda: {kind: Bucket(*limits) for kind, limits in BUDGETS.items()}
     )
@@ -160,15 +152,10 @@ class Peer:
 
     def allow(self, kind: object = None) -> bool:
         """Spend one token from the budget for this kind of message."""
-        if kind == "input":
-            # Bounded by its own sequence and queue checks.
-            return True
-        # Anything else, malformed types included, spends the general budget; the
-        # handler then answers an unknown type with an error.
-        bucket = (
-            self.budgets.get(BUDGET_OF.get(kind, kind)) if isinstance(kind, str) else None
-        )
-        return (bucket or self.budget).take()
+        # Malformed and unknown kinds spend the general budget; the handler then
+        # answers them with an error.
+        budget = known(kind).budget if known(kind) else "general"
+        return budget is None or self.budgets[budget].take()
 
     async def write(self) -> None:
         while True:
@@ -221,21 +208,10 @@ class Game:
         self.last_tick: float | None = None
         self.last_error = -math.inf
         self.chat = Chat(SIDES)
-        self.handlers: dict[str, Callable[[str, dict, str | None], dict | None]] = {
-            "input": self.receive_inputs,
-            "stop": self.pause,
-            "interact": self.interact,
-            "gallery": self.gallery,
-            "delete": self.delete,
-            "read": self.read,
-            "write": self.write,
-            "drop": self.drop,
-            "say": self.say,
-            "draft": self.draft,
-            "grab": self.grab,
-            "hold": self.hold,
-            "throw": self.throw,
-        }
+
+    def welcome(self, side: str) -> dict:
+        """The first message to a player who joins: the world as it is, and their side."""
+        return {**self.snapshot(), "type": "welcome", "side": side}
 
     def snapshot(self) -> dict:
         return {
@@ -368,21 +344,17 @@ class Game:
 
     def refuse(self, side: str, message: dict) -> dict | None:
         """The answer to a message over its budget, if it gets one."""
-        kind = message.get("type")
-        if kind in QUIET:
-            return None
-        if kind == "grab":
-            # The hand waits for an answer: no, so it lets go.
-            return grabbed(message, False)
-        if kind == "throw":
-            # The hand has let go already: drop it where it is rather than leave it
-            # stuck in a hand that no longer holds it.
-            self.toy.let_go(side)
-            return None
-        response = {"type": "error", "message": "Slow down a little."}
-        if isinstance(message.get("requestId"), str):
-            response["requestId"] = message["requestId"]
-        return response
+        kind = known(message.get("type"))
+        return (kind.refused if kind else slow_down)(self, side, message)
+
+    def refuse_grab(self, _side: str, message: dict) -> dict:
+        # The hand waits for an answer: no, so it lets go.
+        return grabbed(message, False)
+
+    def refuse_throw(self, side: str, _message: dict) -> None:
+        # The hand has let go already: drop it where it is rather than leave it
+        # stuck in a hand that no longer holds it.
+        self.toy.let_go(side)
 
     def hold(self, side: str, message: dict, _token: str | None) -> None:
         self.toy.hold(side, *numbers(message, "x", "y"))
@@ -414,30 +386,23 @@ class Game:
             # The client already discarded inputs we rejected, so every later batch
             # would fail too. Reconnecting resynchronizes from the last applied input.
             if peer := self.peers.get(side):
-                peer.drop(4000, "Resynchronizing.")
+                peer.drop(*RESYNC)
             return None
         except ValueError as error:
-            response = {"type": "error", "message": str(error)}
+            return error_reply(message, str(error))
         except sqlite3.Error:
             logger.exception("Could not handle %r from %s", message.get("type"), side)
-            response = {
-                "type": "error",
-                "message": "Something went wrong. Please try again.",
-            }
-        if isinstance(message.get("requestId"), str):
-            response["requestId"] = message["requestId"]
-        return response
+            return error_reply(message, "Something went wrong. Please try again.")
 
     def handle(
         self, side: str, message: dict, session_token: str | None = None
     ) -> dict | None:
-        kind = message.get("type")
-        handler = self.handlers.get(kind) if isinstance(kind, str) else None
-        if handler is None:
+        kind = known(message.get("type"))
+        if kind is None:
             raise ValueError("Unknown action.")
-        if kind in SEQUENCED and self.defer(side, message, session_token):
+        if kind.sequenced and self.defer(side, message, session_token):
             return None
-        return handler(side, message, session_token)
+        return kind.handle(self, side, message, session_token)
 
     def defer(self, side: str, message: dict, session_token: str | None) -> bool:
         """Queue an interaction until the inputs sent before it are applied.
@@ -667,13 +632,63 @@ def chat_text(message: dict) -> str:
     return clean(text)
 
 
-def grabbed(message: dict, ok: bool) -> dict:
-    """The answer to a grab, naming the grab it answers if it was given an id."""
-    response = {"type": "grabbed", "ok": ok}
-    grab_id = message.get("id")
-    if type(grab_id) is int:
-        response["id"] = grab_id
+def reply(message: dict, response: dict) -> dict:
+    """A response, naming the request it answers if the request was named."""
+    if isinstance(message.get("requestId"), str):
+        response["requestId"] = message["requestId"]
     return response
+
+
+def error_reply(message: dict, text: str) -> dict:
+    return reply(message, {"type": "error", "message": text})
+
+
+def grabbed(message: dict, ok: bool) -> dict:
+    return reply(message, {"type": "grabbed", "ok": ok})
+
+
+def slow_down(_game: Game, _side: str, message: dict) -> dict:
+    return error_reply(message, "Slow down a little.")
+
+
+def quiet(_game: Game, _side: str, _message: dict) -> None:
+    """Over budget, dropped without a reply: the next one repeats it whole."""
+    return None
+
+
+@dataclass(frozen=True)
+class Kind:
+    """One kind of message a client sends, and everything the server does with it."""
+
+    handle: Callable[[Game, str, dict, str | None], dict | None]
+    # The budget it spends, from BUDGETS; None if bounded by its own checks.
+    budget: str | None = "general"
+    # Waits for the movement sent before it, so it uses the position the player saw
+    # on screen: see Game.defer.
+    sequenced: bool = False
+    # Its answer over budget.
+    refused: Callable[[Game, str, dict], dict | None] = slow_down
+
+
+MESSAGES = {
+    "input": Kind(Game.receive_inputs, budget=None),
+    "stop": Kind(Game.pause, sequenced=True),
+    "interact": Kind(Game.interact, sequenced=True),
+    "gallery": Kind(Game.gallery, sequenced=True),
+    "delete": Kind(Game.delete),
+    "read": Kind(Game.read),
+    "write": Kind(Game.write),
+    "drop": Kind(Game.drop),
+    "say": Kind(Game.say, budget="say"),
+    "draft": Kind(Game.draft, budget="draft", refused=quiet),
+    "grab": Kind(Game.grab, budget="toy", refused=Game.refuse_grab),
+    "hold": Kind(Game.hold, budget="hold", refused=quiet),
+    "throw": Kind(Game.throw, budget="toy", refused=Game.refuse_throw),
+}
+
+
+def known(kind: object) -> Kind | None:
+    return MESSAGES.get(kind) if isinstance(kind, str) else None
 
 
 def numbers(message: dict, *keys: str) -> tuple[float, ...]:

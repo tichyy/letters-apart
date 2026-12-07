@@ -1,0 +1,220 @@
+{
+  "messages": [
+    {
+      "type": "chat",
+      "lines": [
+        {
+          "side": "left",
+          "id": "0123456789abcdef0123456789abcdef",
+          "text": "Ahoj!",
+          "remaining": 4300
+        }
+      ],
+      "drafts": {
+        "left": "Ah",
+        "right": ""
+      }
+    },
+    {
+      "type": "compose",
+      "to": "",
+      "from": ""
+    },
+    {
+      "type": "delivered",
+      "sender": "left",
+      "recipient": "right"
+    },
+    {
+      "type": "draft",
+      "side": "left",
+      "text": "Ah"
+    },
+    {
+      "type": "dropped"
+    },
+    {
+      "type": "error",
+      "message": "Unknown action.",
+      "requestId": "0123456789abcdef0123456789abcdef"
+    },
+    {
+      "type": "gallery",
+      "postcards": [
+        {
+          "id": 1,
+          "title": "",
+          "body": "Ahoj!",
+          "to": "",
+          "from": "",
+          "date": "2026-12-07 17:09:39",
+          "stamp": 1,
+          "image": null
+        }
+      ],
+      "page": 0,
+      "hasMore": false
+    },
+    {
+      "type": "grabbed",
+      "ok": true,
+      "requestId": "1"
+    },
+    {
+      "type": "mailbox",
+      "postcards": [
+        {
+          "id": 1,
+          "title": "",
+          "body": "Ahoj!",
+          "to": "",
+          "from": "",
+          "date": "2026-12-07 17:09:39",
+          "stamp": 1,
+          "image": null
+        }
+      ]
+    },
+    {
+      "type": "mailbox_used",
+      "side": "right"
+    },
+    {
+      "type": "occupied"
+    },
+    {
+      "type": "said",
+      "line": {
+        "side": "left",
+        "id": "0123456789abcdef0123456789abcdef",
+        "text": "Ahoj!",
+        "remaining": 4300
+      }
+    },
+    {
+      "type": "state",
+      "players": [
+        {
+          "side": "left",
+          "x": 112,
+          "y": 0,
+          "vy": 0,
+          "facing": 1,
+          "jumpChain": 0,
+          "landingTicks": 0,
+          "step": 0,
+          "moving": false,
+          "ack": 0,
+          "connected": true,
+          "carrying": false,
+          "unread": 0
+        },
+        {
+          "side": "right",
+          "x": 3248,
+          "y": 0,
+          "vy": 0,
+          "facing": -1,
+          "jumpChain": 0,
+          "landingTicks": 0,
+          "step": 0,
+          "moving": false,
+          "ack": 0,
+          "connected": true,
+          "carrying": false,
+          "unread": 0
+        }
+      ],
+      "dog": {
+        "x": 60,
+        "y": 0,
+        "jumpFrame": 0,
+        "moving": false,
+        "sitting": false,
+        "flipX": false,
+        "fetching": false,
+        "pace": 0.0,
+        "step": 1
+      },
+      "toy": {
+        "x": 160,
+        "y": 0,
+        "frame": 1,
+        "step": 1,
+        "holder": null
+      }
+    },
+    {
+      "type": "welcome",
+      "players": [
+        {
+          "side": "left",
+          "x": 112,
+          "y": 0,
+          "vy": 0,
+          "facing": 1,
+          "jumpChain": 0,
+          "landingTicks": 0,
+          "step": 0,
+          "moving": false,
+          "ack": 0,
+          "connected": true,
+          "carrying": false,
+          "unread": 0
+        },
+        {
+          "side": "right",
+          "x": 3248,
+          "y": 0,
+          "vy": 0,
+          "facing": -1,
+          "jumpChain": 0,
+          "landingTicks": 0,
+          "step": 0,
+          "moving": false,
+          "ack": 0,
+          "connected": true,
+          "carrying": false,
+          "unread": 0
+        }
+      ],
+      "dog": {
+        "x": 60,
+        "y": 0,
+        "jumpFrame": 0,
+        "moving": false,
+        "sitting": false,
+        "flipX": false,
+        "fetching": false,
+        "pace": 0.0,
+        "step": 0
+      },
+      "toy": {
+        "x": 160,
+        "y": 0,
+        "frame": 1,
+        "step": 0,
+        "holder": null
+      },
+      "side": "left"
+    },
+    {
+      "type": "written",
+      "requestId": "0123456789abcdef0123456789abcdef"
+    }
+  ],
+  "closes": {
+    "SIGN_IN": [
+      1008,
+      "Sign in to play."
+    ],
+    "RESYNC": [
+      4000,
+      "Resynchronizing."
+    ],
+    "REPLACED": [
+      4001,
+      "Opened in another window."
+    ]
+  }
+}

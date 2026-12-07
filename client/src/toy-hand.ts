@@ -50,19 +50,19 @@ export class ToyHand {
     return Math.hypot(pointer.x - toy.x, pointer.y - toy.y) <= hit;
   }
 
-  /** Take the toy; returns this grab's id, for the server's answer to name. */
-  grab(toy: ToyPoint, now: number): number {
+  /** Take the toy; returns this grab's request id, for the server's answer to name. */
+  grab(toy: ToyPoint, now: number): string {
     this.state = 'holding';
     this.confirmed = false;
     this.position = { x: toy.x, y: toy.y };
     this.samples = [{ t: now, x: toy.x, y: toy.y }];
     this.sent = undefined;
-    return ++this.grabs;
+    return String(++this.grabs);
   }
 
-  /** The server's answer to grab `id`. */
-  confirm(ok: boolean, id?: number): void {
-    if (this.state !== 'holding' || id !== this.grabs) return;
+  /** The server's answer to grab `requestId`. */
+  confirm(ok: boolean, requestId?: string): void {
+    if (this.state !== 'holding' || requestId !== String(this.grabs)) return;
     if (ok) this.confirmed = true;
     else this.state = 'free';
   }
