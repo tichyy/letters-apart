@@ -42,3 +42,6 @@ Thumbs.db
 
 # IDE
 .vscode/
+
+# Local-only tools, such as the browser check
+/local/
