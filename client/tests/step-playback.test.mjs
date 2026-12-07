@@ -1,14 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
-
-const world = JSON.parse(await readFile(new URL('../../world.json', import.meta.url), 'utf8'));
-const text = await readFile(new URL('../src/step-playback.ts', import.meta.url), 'utf8');
-const code = `const world=${JSON.stringify(world)};\n` + ts.transpileModule(text, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-}).outputText.replace(/^import .*;\n/gm, '');
-const { StepPlayback } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+import world from '../../world.json';
+import { StepPlayback } from '../src/step-playback.ts';
 const dt = 1000 / 60;
 const speed = world.speed / world.tickRate;
 const dog = (step, extra = {}) => ({

@@ -1,12 +1,4 @@
-import type { ClientMessage, Message, Side, UploadedPhoto } from './protocol';
-
-/** How the server closes the socket, where the client acts on which close it is
- * (server/closes.py): [code, reason]. */
-export const closes = {
-  signIn: [1008, 'Sign in to play.'],
-  resync: [4000, 'Resynchronizing.'],
-  replaced: [4001, 'Opened in another window.'],
-} as const;
+import { closes, type ClientMessage, type Message, type Side, type UploadedPhoto } from './protocol';
 
 export function randomId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');

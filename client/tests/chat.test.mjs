@@ -1,15 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
-
-// chat.ts imports only chat.json (and types); supply the real file in its place.
-const config = await readFile(new URL('../../chat.json', import.meta.url), 'utf8');
-const source = await readFile(new URL('../src/chat.ts', import.meta.url), 'utf8');
-const code = `const chat = ${config};\n${ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-}).outputText.replace(/^import .*;\n/gm, '')}`;
-const { ChatLog, chatWidth, cleanChat, fitEdit, lineLifetime } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+import { ChatLog, chatWidth, cleanChat, fitEdit, lineLifetime } from '../src/chat.ts';
 
 const line = (side, id, text, remaining = 5000) => ({ side, id, text, remaining });
 const texts = bubble => bubble.lines.map(line => line.text);

@@ -1,22 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
+import world from '../../world.json';
+import { WorldView } from '../src/world-view.ts';
 
-const world = JSON.parse(await readFile(new URL('../../world.json', import.meta.url), 'utf8'));
-async function source(name) {
-  const text = await readFile(new URL(`../src/${name}.ts`, import.meta.url), 'utf8');
-  return ts.transpileModule(text, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-  }).outputText.replace(/^import .*;\n/gm, '');
-}
 // The real world view, without booting a canvas or DOM.
-const stubs = `
-const world=${JSON.stringify(world)};
-const Phaser={Scene:class{},GameObjects:{Extern:class{}},Math:{Clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),Linear:(a,b,t)=>a+(b-a)*t}};
-`;
-const code = stubs + await source('movement') + await source('pixel-grid') + await source('partner-playback') + await source('step-playback') + await source('world-view');
-const { WorldView } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
 // A 2x display: an 800x600 CSS-pixel canvas at (10, 20) on the page, 1600x1200 device pixels.
 function bubbleView() {

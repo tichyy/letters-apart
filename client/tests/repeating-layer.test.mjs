@@ -1,15 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import ts from 'typescript';
-
-// The layer module uses Phaser only for types, so its behavior can be checked
-// without a DOM or an additional test runner.
-const source = await readFile(new URL('../src/repeating-layer.ts', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-});
-const { createRepeatingLayer } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
+import { createRepeatingLayer } from '../src/repeating-layer.ts';
 
 function createScene() {
   const images = [];
