@@ -6,6 +6,7 @@ import { LocalPrediction } from './local-prediction';
 import { ToyHand } from './toy-hand';
 import { WorldView } from './world-view';
 import type { Message, Player, Side } from './protocol';
+import { actionAt, reaches, type Action } from './spots';
 import type { UI } from './ui';
 
 export class WorldScene extends Phaser.Scene {
@@ -72,9 +73,7 @@ export class WorldScene extends Phaser.Scene {
 
   interact(type: 'interact' | 'gallery' = 'interact'): void {
     if (!this.connection.ready) return;
-    const side = this.connection.side!;
-    if (type === 'gallery' && !this.nearby(world.desks[side])) return;
-    if (![world.desks[side], world.mailboxes.left, world.mailboxes.right].some(x => this.nearby(x))) return;
+    if (type === 'gallery' ? !this.atDesk() : !this.action()) return;
     this.prediction.sendAfterInputs(type);
   }
 
@@ -174,21 +173,32 @@ export class WorldScene extends Phaser.Scene {
     this.updateHint();
   }
 
-  private nearby(x: number): boolean {
-    const { position } = this.prediction;
-    return Math.hypot(position.x - x, position.y) <= world.radius;
+  private own(): Player | undefined {
+    return this.players.find(player => player.side === this.connection.side);
+  }
+
+  /** What interacting does where we stand, as the server will see it. */
+  private action(): Action | null {
+    const own = this.own();
+    const { x, y } = this.prediction.position;
+    return own ? actionAt(own.side, x, y, own.carrying) : null;
+  }
+
+  private atDesk(): boolean {
+    const { x, y } = this.prediction.position;
+    return reaches(x, y, world.desks[this.connection.side!]);
   }
 
   private updateHint(): void {
-    const side = this.connection.side!;
-    const own = this.players.find(player => player.side === side)!;
-    const other = side === 'left' ? 'right' : 'left';
-    let hint = '';
-    if (this.nearby(world.desks[side]) && !own.carrying) hint = 'E · Write a postcard';
-    else if (this.nearby(world.mailboxes[side])) hint = own.unread ? 'E · Read your mail' : 'E · Check your mailbox';
-    else if (this.nearby(world.mailboxes[other]) && own.carrying) hint = 'E · Deliver your postcard';
-    this.ui.setHint(this.ui.captured ? '' : hint);
-    this.ui.setGalleryAvailable(!this.ui.captured && this.nearby(world.desks[side]));
+    const own = this.own()!;
+    const hints = {
+      write: 'Write a postcard',
+      deliver: 'Deliver your postcard',
+      mailbox: own.unread ? 'Read your mail' : 'Check your mailbox',
+    };
+    const action = this.action();
+    this.ui.setHint(this.ui.captured || !action ? '' : hints[action]);
+    this.ui.setGalleryAvailable(!this.ui.captured && this.atDesk());
     this.ui.setDropAvailable(!this.ui.captured && own.carrying);
   }
 

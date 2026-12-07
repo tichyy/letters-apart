@@ -196,8 +196,10 @@ export class UI {
 
   // Called every frame: only touch the page when something changed, or the browser
   // works out its styles again each frame.
+  /** What the interact key would do here ('' for nothing): the key is named only
+   * for a keyboard. */
   setHint(text: string): void {
-    const label = usingTouch() ? text.replace(/^E · /, '') : text;
+    const label = usingTouch() || !text ? text : `E · ${text}`;
     if (this.hint.hidden !== !text) this.hint.hidden = !text;
     if (this.hint.textContent !== label) this.hint.textContent = label;
   }
