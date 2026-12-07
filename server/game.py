@@ -348,8 +348,7 @@ class Game:
         # A draft lasts only while its connection does; a new window starts afresh.
         self.set_draft(side, "")
         # So does holding the toy: it drops where it was.
-        if self.toy.holder == side:
-            self.toy.release()
+        self.toy.let_go(side)
 
     def healthy(self) -> bool:
         """True while the game loop is ticking."""
@@ -365,11 +364,7 @@ class Game:
 
     def grab(self, side: str, message: dict, _token: str | None) -> dict:
         """Take the toy, from anywhere, unless the other player has it in hand."""
-        toy = self.toy
-        ok = toy.holder in (None, side)
-        if ok and toy.holder is None:
-            toy.grab(side)
-        return grabbed(message, ok)
+        return grabbed(message, self.toy.grab(side))
 
     def refuse(self, side: str, message: dict) -> dict | None:
         """The answer to a message over its budget, if it gets one."""
@@ -382,8 +377,7 @@ class Game:
         if kind == "throw":
             # The hand has let go already: drop it where it is rather than leave it
             # stuck in a hand that no longer holds it.
-            if self.toy.holder == side:
-                self.toy.release()
+            self.toy.let_go(side)
             return None
         response = {"type": "error", "message": "Slow down a little."}
         if isinstance(message.get("requestId"), str):
@@ -391,20 +385,12 @@ class Game:
         return response
 
     def hold(self, side: str, message: dict, _token: str | None) -> None:
-        if self.toy.holder != side:
-            return None
-        self.toy.hold(*numbers(message, "x", "y"))
+        self.toy.hold(side, *numbers(message, "x", "y"))
         return None
 
     def throw(self, side: str, message: dict, _token: str | None) -> None:
-        if self.toy.holder != side:
-            return None
-        x, y, vx, vy = numbers(message, "x", "y", "vx", "vy")
-        speed = math.hypot(vx, vy)
-        if speed > WORLD["maxThrow"]:
-            vx, vy = vx * WORLD["maxThrow"] / speed, vy * WORLD["maxThrow"] / speed
-        self.toy.throw(x, y, vx, vy)
-        self.dog.fetch(side)
+        if self.toy.throw(side, *numbers(message, "x", "y", "vx", "vy")):
+            self.dog.fetch(side)
         return None
 
     def nearby(self, side: str, x: float) -> bool:

@@ -1,6 +1,8 @@
 """The dog's toy: a world object both players see, simulated here."""
 
+import math
 from dataclasses import dataclass
+from typing import Literal
 
 # Where it starts: on the ground by the left house, between it and the mailbox.
 START_OFFSET = 48
@@ -25,6 +27,8 @@ HELD_FRAME = 3
 HELD_SILENCE = 10
 # The holder while the dog has it in its mouth.
 DOG = "dog"
+# Who can hold it: either player's side, or the dog.
+Holder = Literal["left", "right", "dog"]
 
 
 @dataclass
@@ -38,8 +42,8 @@ class Toy:
     # Fractional spin frame; the clients draw its whole part.
     spin: float = FLAT[0]
     steps: int = 0
-    # The side holding it, if anyone is, and steps since they last moved it.
-    holder: str | None = None
+    # Who holds it, if anyone does, and steps since they last moved it.
+    holder: Holder | None = None
     silent: int = 0
 
     @classmethod
@@ -47,44 +51,62 @@ class Toy:
         return cls(world, world["desks"]["left"] + START_OFFSET)
 
     @property
+    def free(self) -> bool:
+        return self.holder is None
+
+    @property
     def resting(self) -> bool:
-        return self.holder is None and self.y == 0 and self.vy == 0 and self.vx == 0
+        return self.free and self.y == 0 and self.vy == 0 and self.vx == 0
 
     @property
     def frame(self) -> int:
         return int(self.spin) % FRAMES
 
-    def grab(self, side: str) -> None:
-        self.holder = side
-        self.vx = self.vy = 0
-        self.spin = HELD_FRAME
-        self.silent = 0
+    def grab(self, by: Holder) -> bool:
+        """Take it, unless someone else has it. True if `by` holds it now."""
+        if self.free:
+            self.holder = by
+            self.vx = self.vy = 0
+            self.spin = HELD_FRAME
+            self.silent = 0
+        return self.holder == by
 
-    def hold(self, x: float, y: float) -> None:
+    def hold(self, by: Holder, x: float, y: float) -> None:
         """Where its holder has it now: inside the world, never under the ground."""
+        if self.holder != by:
+            return
         self.x = max(self.world["minX"], min(self.world["maxX"], x))
         self.y = min(0.0, y)
         self.silent = 0
 
-    def throw(self, x: float, y: float, vx: float, vy: float) -> None:
-        self.hold(x, y)
-        self.holder = None
+    def throw(self, by: Holder, x: float, y: float, vx: float, vy: float) -> bool:
+        """Let go of it from (x, y) at no more than the fastest throw. True if thrown."""
+        if self.holder != by:
+            return False
+        self.hold(by, x, y)
+        speed = math.hypot(vx, vy)
+        if speed > self.world["maxThrow"]:
+            vx, vy = vx * self.world["maxThrow"] / speed, vy * self.world["maxThrow"] / speed
+        self._drop()
         self.vx, self.vy = vx, vy
+        return True
 
-    def release(self) -> None:
+    def let_go(self, by: Holder) -> None:
         """Let go without throwing: it falls from where it is."""
+        if self.holder == by:
+            self._drop()
+
+    def _drop(self) -> None:
         self.holder = None
         self.vx = self.vy = 0
 
     def update(self, seconds: float) -> None:
         self.steps += 1
-        if self.holder == DOG:
-            # The dog moves it; and the dog never goes quiet.
-            return
-        if self.holder is not None:
+        if not self.free:
+            # Its holder moves it; one that goes quiet has lost it.
             self.silent += 1
             if self.silent > HELD_SILENCE * self.world["tickRate"]:
-                self.release()
+                self._drop()
             return
         if self.resting:
             return

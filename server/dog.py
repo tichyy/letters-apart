@@ -196,7 +196,7 @@ class Dog:
                 self.flip_x = look_left
                 self.turn_reaction = 0
         # Only now, facing where it will be drawn facing, is its mouth where it is.
-        if errand and errand.toy.holder == DOG:
+        if errand:
             self.carry(errand.toy)
 
     def follow(
@@ -270,7 +270,7 @@ class Dog:
         """Chase, bring back, or wait with the toy; returns where it looks."""
         toy = errand.toy
         if self.mode == CHASE:
-            if toy.holder not in (None, DOG):
+            if not toy.free and toy.holder != DOG:
                 # Snatched back before it got there: never mind.
                 self.stop_fetching()
                 return self.x
@@ -293,8 +293,7 @@ class Dog:
             facing = (1 if self.velocity > 0 else -1) if self.moving else side
             reach = sorted((before, self.x + side * MOUTH))
             if facing == side and reach[0] - PICKUP <= toy.x <= reach[1] + PICKUP:
-                toy.holder = DOG
-                toy.vx = toy.vy = 0
+                toy.grab(DOG)
                 self.mode = RETURN
             return toy.x
         if self.mode == RETURN:
@@ -308,7 +307,7 @@ class Dog:
                 None,
             )
             if target is None:
-                self.drop(toy)
+                toy.let_go(DOG)
                 self.stop_fetching()
                 return self.x
             self.fetching_for, player_x = target
@@ -317,14 +316,14 @@ class Dog:
             )
             arrived = self.run_to(stop_at, dt)
             if arrived:
-                self.drop(toy)
+                toy.let_go(DOG)
                 self.mode = WAIT_MODE
                 self.wait_left = WAIT
                 self.sit_reaction = 0
             return player_x
         # Waiting by the dropped toy, for as long as nobody picks it up.
         self.halt()
-        if toy.holder is None:
+        if toy.free:
             self.wait_left -= dt
         self.sit_reaction += dt
         self.sitting = self.sit_reaction >= REACTION_DELAY
@@ -332,7 +331,7 @@ class Dog:
             self.stop_fetching()
             return self.x
         player_x = errand.position(self.fetching_for) if self.fetching_for else None
-        return toy.x if toy.holder else (player_x if player_x is not None else toy.x)
+        return toy.x if not toy.free else (player_x if player_x is not None else toy.x)
 
     def run_to(self, x: float, dt: float) -> bool:
         """Run at fetching speed towards x, braking to stop there. True once there."""
@@ -381,14 +380,9 @@ class Dog:
         self.moving = False
 
     def carry(self, toy: Toy) -> None:
+        """Keep the toy in its mouth, if it has it there."""
         facing = -1 if self.flip_x else 1
-        toy.x = self.x + facing * MOUTH
-        toy.y = min(0.0, self.y + MOUTH_HEIGHT)
-
-    def drop(self, toy: Toy) -> None:
-        """Let the toy fall from its mouth, where it was carried last step."""
-        if toy.holder == DOG:
-            toy.release()
+        toy.hold(DOG, self.x + facing * MOUTH, self.y + MOUTH_HEIGHT)
 
     def stop_fetching(self) -> None:
         self.mode = FOLLOW
