@@ -529,7 +529,7 @@ def test_jump_syncs_prevents_double_jump_and_lands_without_more_inputs(game, sid
     assert player.vy == pytest.approx(
         previous_velocity + WORLD["gravity"] / WORLD["tickRate"]
     )
-    assert not game.nearby(side, WORLD["desks"][side])
+    assert not game.at_desk(side)
     game.stop(side)
     for _ in range(WORLD["tickRate"]):
         game.step()

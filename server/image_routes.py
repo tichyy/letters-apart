@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
-from .game import WORLD, Game
+from .game import Game
 from .images import IMAGE_ID, MAX_OUTPUT, MAX_UPLOAD, ImageStorage, normalize
 from .store import session_owner
 
@@ -48,10 +48,10 @@ class ImageService:
         return side, session_owner(side, token)
 
     def writable(self, side: str) -> None:
-        if not self.game.nearby(side, WORLD["desks"][side]):
-            raise HTTPException(409, "Return to your desk to add a photo.")
-        if self.game.mail[side]["carrying"]:
-            raise HTTPException(409, "Deliver the postcard in your backpack first.")
+        try:
+            self.game.writable(side, doing="add a photo")
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from None
 
     async def cleanup(self) -> None:
         async with self.cleanup_lock:

@@ -423,9 +423,21 @@ class Game:
             self.dog.fetch(side)
         return None
 
-    def nearby(self, side: str, x: float) -> bool:
+    def action(self, side: str) -> str | None:
+        """What interacting does where the player at `side` stands (see action_at)."""
         player = self.players[side]
-        return math.hypot(player.x - x, player.y) <= WORLD["radius"]
+        return action_at(side, player.x, player.y, self.mail[side]["carrying"])
+
+    def at_desk(self, side: str) -> bool:
+        player = self.players[side]
+        return reaches(player.x, player.y, WORLD["desks"][side])
+
+    def writable(self, side: str, doing: str = "write a postcard") -> None:
+        """A ValueError unless the player at `side` may write a postcard now."""
+        if not self.at_desk(side):
+            raise ValueError(f"Return to your desk to {doing}.")
+        if self.mail[side]["carrying"]:
+            raise ValueError("Deliver the postcard in your backpack first.")
 
     def refresh_mail(self) -> None:
         self.mail = {side: self.store.summary(side) for side in SIDES}
@@ -530,7 +542,7 @@ class Game:
 
     def desk_page(self, side: str, message: dict) -> int:
         """The requested gallery page, which can only be browsed from home."""
-        if not self.nearby(side, WORLD["desks"][side]):
+        if not self.at_desk(side):
             raise ValueError("Return to your home to browse received postcards.")
         page = message.get("page", 0)
         if type(page) is not int or not 0 <= page <= 2**31 - 1:
@@ -602,10 +614,7 @@ class Game:
         }
         if request_id and self.store.completed_write(owner, request_id, payload_hash):
             return acknowledgement
-        if not self.nearby(side, WORLD["desks"][side]):
-            raise ValueError("Return to your desk to write a postcard.")
-        if self.mail[side]["carrying"]:
-            raise ValueError("Deliver the postcard in your backpack first.")
+        self.writable(side)
         self.store.write(
             side,
             body.strip(),
@@ -652,23 +661,40 @@ class Game:
     def interact(self, side: str, _message: dict, _token: str | None) -> dict | None:
         """Use whatever is in reach: the desk, the partner's mailbox or your own."""
         partner = other(side)
-        carrying = self.mail[side]["carrying"]
-        if self.nearby(side, WORLD["desks"][side]):
-            return None if carrying else {"type": "compose", **self.store.last_address(side)}
-        if self.nearby(side, WORLD["mailboxes"][partner]):
-            if not carrying:
-                return None
+        action = self.action(side)
+        if action == "write":
+            return {"type": "compose", **self.store.last_address(side)}
+        if action == "deliver":
             self.use_mailbox(partner)
             self.store.deliver(side)
             self.refresh_mail()
             for peer in self.peers.values():
                 peer.send({"type": "delivered", "sender": side, "recipient": partner})
             return None
-        if self.nearby(side, WORLD["mailboxes"][side]):
+        if action == "mailbox":
             self.use_mailbox(side)
             cards = self.store.inbox(side)
             return {"type": "mailbox", "postcards": cards} if cards else None
         return None
+
+
+def reaches(x: float, y: float, spot: float) -> bool:
+    """Whether a player at (x, y) can use what stands at `spot`."""
+    return math.hypot(x - spot, y) <= WORLD["radius"]
+
+
+def action_at(side: str, x: float, y: float, carrying: bool) -> str | None:
+    """What interacting does for the player at `side` standing at (x, y): "write" at
+    their desk, "deliver" at their partner's mailbox with a postcard to deliver, or
+    "mailbox" at their own. The first in reach decides. client/src/spots.ts decides
+    the same way; tests/test_spot_parity.py keeps them in step."""
+    if reaches(x, y, WORLD["desks"][side]):
+        return None if carrying else "write"
+    if reaches(x, y, WORLD["mailboxes"][other(side)]):
+        return "deliver" if carrying else None
+    if reaches(x, y, WORLD["mailboxes"][side]):
+        return "mailbox"
+    return None
 
 
 def other(side: str) -> str:
