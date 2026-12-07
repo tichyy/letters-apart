@@ -16,3 +16,19 @@ def receive_type(socket, kind):
         if message["type"] == kind:
             return message
     raise AssertionError(f"No {kind} message received")
+
+
+def connect(game, side, send=None, token=None):
+    """Join `game` as `side` the way a connection does: a real Peer, but what it sends
+    goes to `send` rather than a socket. `closing` is how the game ended it, if it did."""
+    from server.game import Peer
+
+    peer = Peer(socket=None, token=token or f"{side}-tab-token-0123")
+    peer.send = send or (lambda message: None)
+    assert game.join(side, peer)
+    return peer
+
+
+def disconnect(game, side):
+    """The connection at `side` ends."""
+    game.leave(side, game.peers[side])

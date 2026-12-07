@@ -1,9 +1,8 @@
 """Playing fetch: the dog runs to the thrown toy, brings it back, drops it and waits."""
 
-from types import SimpleNamespace
-
 import pytest
 
+from conftest import connect, disconnect
 from server.dog import DROP_DISTANCE, FETCH_SPEED, MOUTH, WAIT
 from server.game import WORLD, Game
 from server.store import Store
@@ -24,10 +23,6 @@ def game(tmp_path):
     run(game, 240)
     yield game
     store.close()
-
-
-def connect(game, side):
-    game.peers[side] = SimpleNamespace(send=lambda message: None)
 
 
 def run(game, frames):
@@ -97,8 +92,7 @@ def test_fetches_for_the_other_player_too_and_brings_it_to_them(game):
 
 
 def test_fetches_for_the_other_player_while_its_owner_is_away(game):
-    del game.peers["left"]
-    game.stop("left")
+    disconnect(game, "left")
     right = game.players["right"]
     throw(game, "right", right.x - 20, vx=-400, vy=-300)
     assert game.snapshot()["dog"]["fetching"]  # Shown at full strength.
@@ -122,8 +116,7 @@ def test_brings_it_to_its_owner_if_the_thrower_leaves(game):
     right = game.players["right"]
     throw(game, "right", right.x - 20, vx=-500, vy=-300)
     run_until(game, lambda: game.toy.holder == "dog")
-    del game.peers["right"]
-    game.stop("right")
+    disconnect(game, "right")
     run_until(game, lambda: game.toy.holder is None)
     run_until(game, lambda: game.toy.resting)
     assert abs(game.toy.x - game.players["left"].x) < DROP_DISTANCE
@@ -133,8 +126,7 @@ def test_drops_it_where_it_stands_if_everyone_leaves(game):
     throw(game, "right", 650, vx=300, vy=-300)
     run_until(game, lambda: game.toy.holder == "dog")
     for side in ("left", "right"):
-        del game.peers[side]
-        game.stop(side)
+        disconnect(game, side)
     game.step(DT)
     assert game.toy.holder is None and not game.dog.fetching
     run_until(game, lambda: game.toy.resting)
@@ -291,8 +283,7 @@ def test_the_toy_is_always_carried_in_the_mouth_it_faces_with(game):
 
 
 def test_a_greeting_due_when_a_fetch_starts_is_not_saved_for_later(game):
-    del game.peers["left"]
-    game.stop("left")
+    disconnect(game, "left")
     game.step(DT)
     connect(game, "left")
     game.step(DT)  # Back: the greeting is a beat away...

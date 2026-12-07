@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import math
+import secrets
 import sqlite3
 import time
 from collections import deque
@@ -17,13 +18,15 @@ from .chat import MAX_RAW_LENGTH, Chat, clean
 from .dog import Dog, Errand
 from .toy import Toy
 from .world import WORLD
-from .closes import RESYNC
+from .closes import REPLACED, RESYNC
 from .images import IMAGE_ID
 from .store import Store, session_owner
 
 SIDES = ("left", "right")
 GALLERY_PAGE_SIZE = 12
 # Non-movement messages (interactions, reads, writes) per peer: sustained rate and burst.
+# The longest message a client sends, in characters; longer ends the connection.
+MAX_MESSAGE_SIZE = 8192
 MESSAGE_RATE = 10
 MESSAGE_BURST = 20
 # Chat has budgets of its own. Lines: 10 in any 5 seconds. Drafts arrive with each
@@ -311,6 +314,62 @@ class Game:
             # Bound catch-up after a suspended process; don't spiral through old ticks.
             deadline = max(deadline, loop.time() - 0.1)
             await asyncio.sleep(max(0, deadline - loop.time()))
+
+    def join(self, side: str, peer: Peer, may_replace: bool = False) -> bool:
+        """Connect `peer` as the player at `side`, if it may be: True once joined.
+
+        The same tab reconnecting takes over its old connection. Another tab may only
+        if `may_replace` (the home's signed-in owner moving it to a new window)."""
+        old = self.peers.get(side)
+        if old and old.token != peer.token:
+            if not may_replace:
+                return False
+            old.drop(*REPLACED)
+        elif old:
+            old.drop(1000, "Reconnected.")
+        self.stop(side)
+        self.peers[side] = peer
+        self.players[side].paused = False
+        # The whole world as it stands, so the dog is drawn from the first frame.
+        peer.send(self.welcome(side))
+        peer.send(self.chat.sync())
+        return True
+
+    def leave(self, side: str, peer: Peer) -> None:
+        """`peer`'s connection ended. Nothing changes if another has taken over since."""
+        if self.peers.get(side) is peer:
+            del self.peers[side]
+            self.stop(side)
+
+    def receive(self, side: str, peer: Peer, raw: str) -> bool:
+        """One raw message from `peer`, answered on it. False once it should stop
+        reading: it was replaced, or sent too much."""
+        if self.peers.get(side) is not peer:
+            return False
+        if len(raw) > MAX_MESSAGE_SIZE:
+            peer.drop(1009, "Message too large.")
+            return False
+        try:
+            message = json.loads(raw)
+        except ValueError:
+            message = None
+        if not isinstance(message, dict):
+            peer.send(error_reply({}, "Invalid message."))
+            return True
+        # Everything but movement may touch the database on the game's thread, so it
+        # is budgeted (Peer.allow).
+        if peer.allow(message.get("type")):
+            response = self.respond(side, message, peer.token)
+        else:
+            response = self.refuse(side, message)
+        if response:
+            peer.send(response)
+        return True
+
+    def authorised(self, side: str, token: str) -> bool:
+        """Whether `token` is the tab connected as the player at `side`."""
+        peer = self.peers.get(side)
+        return bool(peer) and token.isascii() and secrets.compare_digest(peer.token, token)
 
     def stop(self, side: str) -> None:
         player = self.players[side]

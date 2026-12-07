@@ -5,6 +5,7 @@ from random import Random
 import pytest
 
 from server.dog import FALL_GRAVITY, GREET_AFTER_SITTING, GREET_HEIGHT, HOP_EVERY, HOP_HEIGHT, RISE_GRAVITY, Dog
+from conftest import connect
 from server.game import WORLD
 
 DT = 1 / 60
@@ -148,12 +149,6 @@ def game(tmp_path):
     store = Store(tmp_path / "postcards.sqlite3")
     yield Game(store)
     store.close()
-
-
-def connect(game, side):
-    from types import SimpleNamespace
-
-    game.peers[side] = SimpleNamespace(send=lambda message: None)
 
 
 def walk(game, side, direction, steps):
