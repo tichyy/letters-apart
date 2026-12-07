@@ -142,15 +142,14 @@ export class ChatUI {
     }
   }
 
-  /** A refused line of ours comes back out of the bubble. Returns whether it was one. */
-  fail(requestId?: string): boolean {
-    if (!requestId || !this.log.fail(requestId)) return false;
+  /** A refused line of ours comes back out of the bubble. */
+  fail(requestId: string): void {
+    if (!this.log.fail(requestId)) return;
     // A refused line doesn't end the draft it came from on the server, so the
     // partner would keep seeing it: send what we're typing now (or nothing).
     this.sentDraft = null;
     this.cancelDraft();
     this.sendDraft(this.opened ? this.input.value : '');
-    return true;
   }
 
   /** Each frame: a bubble over each character in view (undefined: not in view).

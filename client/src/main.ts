@@ -47,10 +47,12 @@ new Phaser.Game({
   audio: { noAudio: true },
 });
 
+/** Every message from the server, to whatever acts on it. */
 function receive(message: Message): void {
-  scene.receive(message);
   switch (message.type) {
-    case 'welcome': ui.connected(message.side); break;
+    case 'welcome': scene.receive(message); ui.connected(message.side); break;
+    case 'state': scene.receive(message); break;
+    case 'grabbed': scene.grabbed(message.ok, message.requestId); break;
     case 'compose': ui.compose(message); break;
     case 'written': ui.written(message.requestId); break;
     case 'dropped': ui.toast('Postcard dropped. Your bag is empty again.'); break;
@@ -68,6 +70,7 @@ function receive(message: Message): void {
         ui.toast('A postcard arrived in your mailbox.');
       }
       break;
+    default: message satisfies never;
   }
 }
 

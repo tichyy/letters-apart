@@ -1,5 +1,13 @@
 import type { ClientMessage, Message, Side, UploadedPhoto } from './protocol';
 
+/** How the server closes the socket, where the client acts on which close it is
+ * (server/closes.py): [code, reason]. */
+export const closes = {
+  signIn: [1008, 'Sign in to play.'],
+  resync: [4000, 'Resynchronizing.'],
+  replaced: [4001, 'Opened in another window.'],
+} as const;
+
 export function randomId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -75,12 +83,12 @@ export class Connection {
     socket.onclose = event => {
       if (socket !== this.socket) return;
       this.ready = false;
-      if (event.code === 1008 && event.reason === 'Sign in to play.') {
+      if (event.code === closes.signIn[0] && event.reason === closes.signIn[1]) {
         this.side = null;
         location.assign('/login');
         return;
       }
-      if (event.code === 4001) {
+      if (event.code === closes.replaced[0]) {
         // Signed in elsewhere took this home over; reconnecting would take it back.
         this.side = null;
         this.receive({ type: 'replaced', side });
@@ -91,8 +99,8 @@ export class Connection {
         // keeps happening (a client bug), back off rather than reconnect in a tight
         // loop. Otherwise back off with jitter so a restarting server isn't hit by
         // both players in lockstep.
-        const resync = event.code === 4000 && Date.now() - this.lastResync > 10000;
-        if (event.code === 4000) this.lastResync = Date.now();
+        const resync = event.code === closes.resync[0] && Date.now() - this.lastResync > 10000;
+        if (event.code === closes.resync[0]) this.lastResync = Date.now();
         const delay = resync ? 0
           : Math.min(15000, 1000 * 2 ** this.failures++) * (0.5 + Math.random() / 2);
         this.retry = window.setTimeout(() => this.connect(side), delay);

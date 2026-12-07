@@ -53,9 +53,12 @@ export class WorldScene extends Phaser.Scene {
     this.ui.worldReady();
   }
 
-  receive(message: Message): void {
-    if (message.type === 'grabbed') this.hand?.confirm(message.ok, message.requestId);
-    if (message.type !== 'welcome' && message.type !== 'state') return;
+  /** The server's answer to our grab `requestId`. */
+  grabbed(ok: boolean, requestId?: string): void {
+    this.hand?.confirm(ok, requestId);
+  }
+
+  receive(message: Extract<Message, { type: 'welcome' | 'state' }>): void {
     this.toyHand()?.observe(message.toy);
     this.players = message.players;
     const own = this.players.find(player => player.side === this.connection.side);

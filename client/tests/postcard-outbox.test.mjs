@@ -81,8 +81,8 @@ test('a postcard keeps waiting while every reconnect fails to reach the server',
   assert.equal(first.box.waiting, true);
   assert.equal(first.sent.length, 21);
   assert.ok(first.sent.every(message => message.requestId === requestId), 'retries reuse the request ID');
-  // A general error meanwhile doesn't drop it either.
-  assert.equal(first.box.fail(), 'unrelated');
+  // An error for another request meanwhile doesn't drop it either.
+  assert.equal(first.box.fail('f'.repeat(32)), false);
   assert.equal(first.box.waiting, true);
   online = true;
   first.box.resume('left');
@@ -107,20 +107,19 @@ test("the server's answer settles only the request it names", () => {
   assert.deepEqual(box.readDraft(), { title: '', body: '', stamp: null, to: null, from: null });
 });
 
-test('errors: stale answers are ignored, a rejection of ours drops it but keeps the draft', () => {
+test('errors: only a rejection of ours drops it, keeping the draft', () => {
   const { box, sent, store } = outbox();
   box.resume('left');
-  assert.equal(box.fail(), 'final', 'nothing waiting: show the error');
   box.saveDraft(draft);
   box.submit(card);
   const ownId = sent.at(-1).requestId;
-  assert.equal(box.fail('f'.repeat(32)), 'stale');
+  assert.equal(box.fail('f'.repeat(32)), false);
   assert.equal(box.waiting, true);
-  assert.equal(box.fail(ownId), 'final');
+  assert.equal(box.fail(ownId), true);
   assert.equal(box.waiting, false);
   assert.deepEqual(box.readDraft(), draft);
   // A late duplicate of the same rejection no longer matches anything.
-  assert.equal(box.fail(ownId), 'stale');
+  assert.equal(box.fail(ownId), false);
   const reloaded = outbox(store);
   reloaded.box.resume('left');
   assert.deepEqual(reloaded.sent, []);

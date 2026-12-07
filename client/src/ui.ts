@@ -373,7 +373,7 @@ export class UI {
         crop: photo.photo ? { ...photo.photo.crop } : { x: 0.5, y: 0.5, zoom: 1 },
       });
       if (!sent) {
-        this.error('Connection lost. Your draft is saved; try again when connected.');
+        this.formError('Connection lost. Your draft is saved; try again when connected.');
         return;
       }
       update();
@@ -459,7 +459,7 @@ export class UI {
       if (!this.panel.open || loading) return;
       if (!markCurrent()) {
         this.panel.close();
-        this.error('Connection lost. Reopen your mailbox when connected.');
+        this.toast('Connection lost. Reopen your mailbox when connected.');
         return;
       }
       if (target < 0 || target >= cards.length) {
@@ -870,15 +870,19 @@ export class UI {
     field.addEventListener('scroll', () => { field.scrollTop = field.scrollLeft = 0; });
   }
 
+  /** A server error: with the postcard it refuses, or else as a toast. */
   error(text: string, requestId?: string): void {
-    // A refused chat line: the chat takes it back out of the bubble.
-    if (this.chat.fail(requestId)) {
-      this.toast(text);
+    if (requestId && this.outbox.fail(requestId)) {
+      this.formError(text);
       return;
     }
-    const outcome = this.outbox.fail(requestId);
-    if (outcome === 'stale') return;
-    if (outcome === 'unrelated') { this.toast(text); return; }
+    // A refused chat line: the chat takes it back out of the bubble.
+    if (requestId) this.chat.fail(requestId);
+    this.toast(text);
+  }
+
+  /** In the compose dialog, if it is open; else as a toast. */
+  private formError(text: string): void {
     // The compose dialog's update() recomputes its buttons, photo readiness included.
     this.updateCompose?.();
     const error = this.panel.querySelector('#form-error');
