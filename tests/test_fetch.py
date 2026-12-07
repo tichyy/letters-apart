@@ -7,7 +7,7 @@ import pytest
 from server.dog import DROP_DISTANCE, FETCH_SPEED, MOUTH, WAIT
 from server.game import WORLD, Game
 from server.store import Store
-from server.toy import Toy
+from server.toy import HELD_FRAME, Toy
 
 DT = 1 / 60
 
@@ -258,6 +258,24 @@ def test_a_toy_dropped_by_the_dog_at_the_edge_of_the_world_is_picked_up(game):
     game.dog.flip_x = True
     throw(game, "left", EDGE + 6, y=0)
     run_until(game, lambda: game.toy.holder == "dog", limit=60)
+
+
+def test_the_dog_holds_the_toy_dangling_like_a_player_does(game):
+    throw(game, "left", game.dog.x + 60, y=-30)  # It lands and settles flat first.
+    run_until(game, lambda: game.toy.holder == "dog")
+    assert game.snapshot()["toy"]["frame"] == HELD_FRAME
+
+
+def test_the_dog_carries_the_toy_inside_the_world_at_its_far_edge(game):
+    from server.dog import EDGE
+
+    game.dog.x = WORLD["width"] - EDGE
+    game.dog.flip_x = False
+    throw(game, "left", WORLD["maxX"], y=0)
+    run_until(game, lambda: game.toy.holder == "dog", limit=60)
+    while game.toy.holder == "dog":
+        assert game.toy.x <= WORLD["maxX"]
+        game.step(DT)
 
 
 def test_the_toy_is_always_carried_in_the_mouth_it_faces_with(game):

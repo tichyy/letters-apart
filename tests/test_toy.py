@@ -3,7 +3,7 @@
 import pytest
 
 from server.game import WORLD
-from server.toy import BOUNCE_ABOVE, FLAT, START_OFFSET, Toy
+from server.toy import BOUNCE_ABOVE, DOG, FLAT, START_OFFSET, Toy
 
 DT = 1 / 60
 
@@ -116,7 +116,33 @@ def test_game_toy_is_in_every_snapshot_on_the_world_clock(tmp_path):
         "x": WORLD["desks"]["left"] + START_OFFSET, "y": 0, "frame": game.toy.frame, "step": 30, "holder": None
     }
     assert toy["step"] == game.snapshot()["dog"]["step"]
-    game.toy.vx, game.toy.vy = 300, -300
+    game.toy.grab("left")
+    game.toy.throw("left", game.toy.x, -10, 300, -300)
     game.step(10)  # A stall catches up only a few steps.
     assert game.toy.steps == 36
     store.close()
+
+
+def test_only_its_holder_moves_throws_or_lets_go_of_it():
+    toy = Toy(WORLD, 500)
+    assert toy.grab("left") and not toy.grab("right") and not toy.grab(DOG)
+    assert toy.grab("left")  # Taking it again is fine.
+    toy.hold("right", 600, -40)
+    assert not toy.throw("right", 600, -40, 300, -300)
+    toy.let_go("right")
+    assert (toy.x, toy.y, toy.holder) == (500, 0, "left")
+
+
+def test_a_throw_is_no_faster_than_the_fastest_throw():
+    toy = Toy(WORLD, 500)
+    toy.grab("left")
+    assert toy.throw("left", 500, -40, 3000, -4000)
+    assert toy.free
+    assert (toy.vx, toy.vy) == pytest.approx((WORLD["maxThrow"] * 0.6, -WORLD["maxThrow"] * 0.8))
+
+
+def test_held_it_stays_inside_the_world():
+    toy = Toy(WORLD, 500)
+    toy.grab(DOG)
+    toy.hold(DOG, WORLD["maxX"] + 15, 10)
+    assert (toy.x, toy.y) == (WORLD["maxX"], 0)
