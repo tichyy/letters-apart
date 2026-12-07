@@ -49,6 +49,11 @@ class Toy:
     # Who holds it, if anyone does, and steps since they last moved it.
     holder: Holder | None = None
     silent: int = 0
+    # Who last let go of it, at which step, and whether it is still in the air since:
+    # the first touch of the ground, bounce or not, ends a flight.
+    released_by: Holder | None = None
+    released_at: int = 0
+    in_flight: bool = False
 
     @classmethod
     def at_start(cls, world: dict) -> "Toy":
@@ -93,6 +98,7 @@ class Toy:
             vx, vy = vx * self.world["maxThrow"] / speed, vy * self.world["maxThrow"] / speed
         self._drop()
         self.vx, self.vy = vx, vy
+        self.in_flight = self.y < 0 or vy < 0
         return True
 
     def let_go(self, by: Holder) -> None:
@@ -101,8 +107,15 @@ class Toy:
             self._drop()
 
     def _drop(self) -> None:
+        self.released_by, self.released_at = self.holder, self.steps
         self.holder = None
         self.vx = self.vy = 0
+        self.in_flight = self.y < 0
+
+    @property
+    def flight_seconds(self) -> float:
+        """How long since it was let go."""
+        return (self.steps - self.released_at) / self.world["tickRate"]
 
     def update(self, seconds: float) -> None:
         self.steps += 1
@@ -133,6 +146,7 @@ class Toy:
             self.vx = -self.vx * WALL_KEEP
 
     def land(self) -> None:
+        self.in_flight = False
         if self.vy > BOUNCE_ABOVE:
             self.vy = -self.vy * BOUNCE_KEEP
             self.vx *= BOUNCE_SLIDE

@@ -10,9 +10,11 @@ const step = 1000 / 60;
 test('a press must land on the toy, a fingertip a little further off, wherever the toy is', () => {
   const hand = new ToyHand('left');
   const toy = toyAt(1030);
-  assert.ok(hand.canGrab({ x: 1038, y: 0 }, toy, false));
-  assert.ok(!hand.canGrab({ x: 1045, y: 0 }, toy, false));
-  assert.ok(hand.canGrab({ x: 1045, y: 0 }, toy, true));
+  assert.ok(hand.canGrab({ x: 1046, y: 0 }, toy, false));
+  assert.ok(hand.canGrab({ x: 1030, y: -17 }, toy, false));
+  assert.ok(!hand.canGrab({ x: 1050, y: 0 }, toy, false));
+  assert.ok(hand.canGrab({ x: 1058, y: 0 }, toy, true));
+  assert.ok(!hand.canGrab({ x: 1065, y: 0 }, toy, true));
   const far = toyAt(3000, -200);
   assert.ok(hand.canGrab({ x: 3000, y: -200 }, far, false));
   assert.ok(!hand.canGrab({ x: 1030, y: 0 }, toyAt(1030, 0, 'right'), false));

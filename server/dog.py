@@ -2,7 +2,9 @@
 
 It follows its owner, and plays fetch with whoever throws its toy: it runs to the toy,
 picks it up once it is on the ground, brings it to the thrower, drops it at their
-feet and sits waiting for the next throw.
+feet and sits waiting for the next throw. While the players play catch it won't
+be left out: it hangs about whoever has the toy, chases every pass and leaps at it,
+always a little short, until a pass hits the ground and the toy is its own.
 """
 
 from dataclasses import dataclass, field
@@ -53,7 +55,17 @@ PICKUP = 6
 DROP_DISTANCE = 40
 WAIT = 20.0
 
-FOLLOW, CHASE, RETURN, WAIT_MODE = "follow", "chase", "return", "wait"
+# Playing catch without it: it stands this far from whoever has the toy, bouncing
+# every so often (seconds between bounces), and leaps at a pass going over it
+# within this far ahead or behind, to a share of the toy's height, never past it.
+PROWL_DISTANCE = 44
+PROWL_HOP_EVERY = (0.8, 2.0)
+LEAP_REACH = 40
+LEAP_SHARE = 0.55
+LEAP_HEIGHT = (24, 56)
+LEAP_SHORT = 14
+
+FOLLOW, CHASE, RETURN, WAIT_MODE, PROWL = "follow", "chase", "return", "wait", "prowl"
 
 
 @dataclass
@@ -64,6 +76,8 @@ class Errand:
     # Where a player is, if they are connected; None if they are away.
     position: Callable[[str], float | None]
     owner: str
+    # Whether the players are in a rally of catches (server/rally.py).
+    rallying: bool = False
 
 
 @dataclass
@@ -99,6 +113,8 @@ class Dog:
     fetching_for: str | None = None
     chase_in: float = 0
     wait_left: float = 0
+    # The flight (the step its toy was let go) it last leapt at, so once a pass.
+    leapt_at: int | None = None
 
     def __post_init__(self) -> None:
         self.hop_in = self.random.uniform(*HOP_EVERY)
@@ -136,6 +152,10 @@ class Dog:
         if self.landing_ticks > 0:
             return 6 if self.landing_ticks > self.world["landingTicks"] / 2 else 7
         return 0
+
+    @property
+    def grounded(self) -> bool:
+        return self.y == 0 and self.vy == 0 and self.landing_ticks == 0 and self.crouch == 0
 
     @property
     def fetching(self) -> bool:
@@ -271,6 +291,9 @@ class Dog:
         toy = errand.toy
         if self.mode == CHASE:
             if not toy.free and toy.holder != DOG:
+                if errand.rallying:
+                    # Caught: a rally is on, so it isn't over yet.
+                    return self.prowl(errand, dt)
                 # Snatched back before it got there: never mind.
                 self.stop_fetching()
                 return self.x
@@ -283,6 +306,8 @@ class Dog:
                 landing = landing_x(toy)
                 side = 1 if landing >= self.x else -1
                 self.run_to(landing - side * MOUTH, dt)
+                if errand.rallying:
+                    self.leap_at(toy)
                 return landing
             # On the ground: run at it flat out and scoop it up on the way past;
             # anywhere from under its chest to just past its mouth will do. Behind
@@ -296,6 +321,8 @@ class Dog:
                 toy.grab(DOG)
                 self.mode = RETURN
             return toy.x
+        if self.mode == PROWL:
+            return self.prowl(errand, dt)
         if self.mode == RETURN:
             # To the thrower; if they left, to its owner; if everyone left, it drops it.
             target = next(
@@ -332,6 +359,44 @@ class Dog:
             return self.x
         player_x = errand.position(self.fetching_for) if self.fetching_for else None
         return toy.x if not toy.free else (player_x if player_x is not None else toy.x)
+
+    def prowl(self, errand: Errand, dt: float) -> float:
+        """Hang about whoever has the toy in a rally; returns where it looks."""
+        toy = errand.toy
+        if toy.free:
+            # Passed (or dropped): after it.
+            self.fetch(toy.released_by if toy.released_by in ("left", "right") else errand.owner)
+            return toy.x
+        holder_x = errand.position(toy.holder) if toy.holder != DOG else None
+        if not errand.rallying or holder_x is None:
+            self.stop_fetching()
+            return self.x
+        if self.mode != PROWL:
+            self.mode = PROWL
+            self.hop_in = self.random.uniform(*PROWL_HOP_EVERY)
+        stop_at = holder_x + (PROWL_DISTANCE if self.x >= holder_x else -PROWL_DISTANCE)
+        if self.run_to(stop_at, dt):
+            self.hop_in -= dt
+            if self.hop_in <= 0 and self.grounded:
+                self.jump(HOP_HEIGHT, PUSH)
+                self.hop_in = self.random.uniform(*PROWL_HOP_EVERY)
+        self.sitting = False
+        return toy.x
+
+    def leap_at(self, toy: Toy) -> None:
+        """A pass going over it: leap for it, once, and fall short."""
+        height = -toy.y
+        if (
+            self.leapt_at == toy.released_at
+            # On its feet, if still landing from a bounce: it springs straight up again.
+            or self.y < 0 or self.vy != 0 or self.crouch > 0
+            or abs(toy.x - self.x) > LEAP_REACH
+            or height < LEAP_HEIGHT[0] + LEAP_SHORT
+        ):
+            return
+        self.leapt_at = toy.released_at
+        leap = max(LEAP_HEIGHT[0], min(LEAP_HEIGHT[1], height * LEAP_SHARE, height - LEAP_SHORT))
+        self.jump(leap, PUSH)
 
     def run_to(self, x: float, dt: float) -> bool:
         """Run at fetching speed towards x, braking to stop there. True once there."""

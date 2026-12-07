@@ -16,6 +16,9 @@ function bubbleView() {
   });
   view.sprites.set('left', { x: 100, y: 300 });
   view.sprites.set('right', { x: 300, y: 300 });
+  // Hidden (its owner away, say) until a test shows it.
+  view.dog = { x: 200, y: 300, visible: false };
+  view.dogFeetY = 300;
   view.bubbleCutout = { holes: [] };
   return { view, reads: () => reads };
 }
@@ -34,6 +37,23 @@ test('bubbles point over each head, in CSS pixels on the page', () => {
   // 2x zoom, half as many CSS as device pixels: world units map one to one, plus the
   // canvas's place on the page; heads are 76 units above the feet.
   assert.deepEqual(anchors, { left: { x: 110, y: 244 }, right: { x: 310, y: 244 } });
+});
+
+test("the dog's bubble points over its head while it is in view", () => {
+  const { view } = bubbleView();
+  view.dog.visible = true;
+  let anchors;
+  view.drawBubbles('left', given => ((anchors = given), []));
+  // Just over its head, 36 units above its feet.
+  assert.deepEqual(anchors.dog, { x: 210, y: 284 });
+  // Mid-jump its sprite is drawn lower (its art is higher in the frame): the bubble
+  // still goes from its feet.
+  view.dog.y = 340;
+  view.drawBubbles('left', given => ((anchors = given), []));
+  assert.deepEqual(anchors.dog, { x: 210, y: 284 });
+  view.dog.x = 5000;
+  view.drawBubbles('left', given => ((anchors = given), []));
+  assert.equal(anchors.dog, undefined);
 });
 
 test('both bubbles are cut out together', () => {

@@ -73,6 +73,16 @@ export interface Toy {
   holder: Side | 'dog' | null;
 }
 
+/** Playing catch: passes caught in a row, kept by the server (server/rally.py). */
+export interface Rally {
+  // Catches in the rally running now; 0 when none is.
+  streak: number;
+  // The longest there has ever been.
+  best: number;
+  // How the last rally ended; a new serial is a new ending.
+  end: { serial: number; streak: number; best: number; newBest: boolean; x: number };
+}
+
 export interface WriteRequest {
   type: 'write';
   requestId: string;
@@ -123,8 +133,8 @@ export type ClientMessage =
   | WriteRequest;
 
 export type Message =
-  | { type: 'welcome'; side: Side; players: Player[]; dog: Dog; toy: Toy }
-  | { type: 'state'; players: Player[]; dog: Dog; toy: Toy }
+  | { type: 'welcome'; side: Side; players: Player[]; dog: Dog; toy: Toy; rally: Rally }
+  | { type: 'state'; players: Player[]; dog: Dog; toy: Toy; rally: Rally }
   // The names on this home's last postcard, to start the next one with.
   | { type: 'compose'; to: string; from: string }
   | { type: 'written'; requestId?: string }

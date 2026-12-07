@@ -143,7 +143,8 @@ def test_the_toy_in_its_mouth_cannot_be_grabbed(game):
 def test_snatched_back_before_it_gets_there_it_gives_up_and_follows(game):
     throw(game, "left", 450, vx=400, vy=-400)
     run(game, 20)
-    assert game.handle("right", {"type": "grab"})["ok"]
+    # By the thrower: no catch, no rally (one would keep it in the game: test_rally_dog.py).
+    assert game.handle("left", {"type": "grab"})["ok"]
     game.step(DT)
     assert not game.dog.fetching
     # Back to following its owner, once they set off.

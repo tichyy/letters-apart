@@ -6,6 +6,7 @@ import { Viewport, type ViewLayout } from './viewport';
 import { StepPlayback } from './step-playback';
 import { PartnerPlayback } from './partner-playback';
 import { backgroundArt, cursorArt } from './art';
+import type { Speaker } from './bubble-layout';
 import type { BubbleAnchor, BubbleHole } from './chat-ui';
 import { snapFollowerX, snapToGrid } from './pixel-grid';
 // Characters, dog, mailbox and houses in one atlas, packed by scripts/pack_sprites.py.
@@ -26,6 +27,8 @@ const dogRestFrameRate = 8 / 3;
 // 2 art pixels below that: 4 world units at its scale of 2. It lies 4 units higher
 // still, in the grass rather than under it: half hidden by the tufts, like feet.
 const toyLift = 8;
+// Over the dog's head, for its speech bubble, in world units above its feet.
+const dogHeadHeight = 36;
 const toyOrigin = { x: 6 / 32, y: 16 / 32 };
 // Lying on the ground, it is behind the grass (8), in front of the trees (6). In
 // the air, over everything but speech bubbles, so it never vanishes behind a tree.
@@ -59,6 +62,9 @@ export class WorldView {
   private dog!: Phaser.GameObjects.Sprite;
   private dogPlayback = new StepPlayback<Dog>(['x', 'y']);
   private toy!: Phaser.GameObjects.Sprite;
+  // Where the dog's feet are drawn: its sprite sits lower mid-jump, where the jump art
+  // is drawn higher in its frame, so a bubble over its head goes from here.
+  private dogFeetY = groundY;
   private toyPlayback = new StepPlayback<Toy>(['x', 'y']);
   // Where the toy was drawn last, and who held it: what a press is tested against.
   private toyShown?: { x: number; y: number; holder: Side | 'dog' | null };
@@ -224,7 +230,7 @@ export class WorldView {
    * (none without `own`, while not in the world) and returns where they are, to show
    * them through the world. The page is read once, before `render` writes to it.
    */
-  drawBubbles(own: Side | null, render: (anchors: Partial<Record<Side, BubbleAnchor>>) => BubbleHole[]): void {
+  drawBubbles(own: Side | null, render: (anchors: Partial<Record<Speaker, BubbleAnchor>>) => BubbleHole[]): void {
     if (!own) {
       render({});
       this.bubbleCutout.holes = [];
@@ -235,14 +241,17 @@ export class WorldView {
   }
 
   /** Where each character's speech bubble points: just over its head, if it is in view. */
-  private bubbleAnchors(own: Side, canvas: DOMRect): Partial<Record<Side, BubbleAnchor>> {
-    const anchors: Partial<Record<Side, BubbleAnchor>> = {};
+  private bubbleAnchors(own: Side, canvas: DOMRect): Partial<Record<Speaker, BubbleAnchor>> {
+    const anchors: Partial<Record<Speaker, BubbleAnchor>> = {};
     for (const [side, sprite] of this.sprites) {
       // The head's top is 34 art pixels (68 world units) above the feet.
       const anchor = this.toScreen(sprite.x, sprite.y - 76, canvas);
       // The partner's bubble shows only while they are on screen.
       if (side === own || (anchor.x >= canvas.left && anchor.x <= canvas.right)) anchors[side] = anchor;
     }
+    // Its bubble points just over the dog's head (28 world units up); only while in view.
+    const dog = this.toScreen(this.dog.x, this.dogFeetY - dogHeadHeight, canvas);
+    if (this.dog.visible && dog.x >= canvas.left && dog.x <= canvas.right) anchors.dog = dog;
     return anchors;
   }
 
@@ -252,6 +261,12 @@ export class WorldView {
     return holes.map(({ art, left, top }) => ({
       art, x: Math.round((left - canvas.left) * scale), y: Math.round((top - canvas.top) * scale),
     }));
+  }
+
+  /** Where a point placed as the toy is (x, height off the ground) is on the page, in
+   * CSS pixels; `above` lifts it that many world units more. */
+  toyOnPage(point: { x: number; y: number }, above = 0): { x: number; y: number } {
+    return this.toScreen(point.x, groundY - toyLift + point.y - above, this.scene.game.canvas.getBoundingClientRect());
   }
 
   /** World units to CSS pixels on the page, given the canvas's place on it. */
@@ -369,6 +384,7 @@ export class WorldView {
     // moving around it would shift it by one pixel back and forth.
     const still = x === this.dogX;
     this.dogX = x;
+    this.dogFeetY = snapToGrid(groundY + y, zoom);
     this.dog.setPosition(snapFollowerX(x, ownerX, zoom, still), snapToGrid(groundY + y + footOffset, zoom))
       .setFlipX(flipX).setAlpha(connected || fetching ? 1 : 0.35);
   }

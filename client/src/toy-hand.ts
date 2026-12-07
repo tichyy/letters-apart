@@ -8,8 +8,9 @@ export interface ToyPoint { x: number; y: number }
 export interface Throw { x: number; y: number; vx: number; vy: number }
 
 // How close to the toy a press must land, in world units: a fingertip is broader.
-const handMouseHit = 10;
-const handTouchHit = 22;
+// Generous, so a toy flying past (playing catch) can be caught without a pixel hunt.
+const handMouseHit = 18;
+const handTouchHit = 32;
 // A throw takes its speed from this much of the hand's last movement, and goes at
 // this share of it: thrown at full hand speed, it flew off too fast to follow.
 const handThrowWindowMs = 100;

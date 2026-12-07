@@ -42,6 +42,12 @@ class Store:
             for column in {"to_name", "from_name"} - columns:
                 self.db.execute(f"ALTER TABLE postcards ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
             self.db.execute("PRAGMA user_version = 3")
+        if version < 4:
+            self.db.execute("""CREATE TABLE IF NOT EXISTS records (
+                                   name TEXT PRIMARY KEY,
+                                   value INTEGER NOT NULL
+                               )""")
+            self.db.execute("PRAGMA user_version = 4")
         self.db.commit()
 
     def _migrate_to_v1(self) -> None:
@@ -115,6 +121,19 @@ class Store:
             (side,),
         ).fetchone()[0]
         return {"carrying": bool(carrying), "unread": unread}
+
+    def best_streak(self) -> int:
+        """The longest run of catches the players have made together."""
+        row = self.db.execute("SELECT value FROM records WHERE name = 'best_streak'").fetchone()
+        return row["value"] if row else 0
+
+    def set_best_streak(self, streak: int) -> None:
+        with self.db:
+            self.db.execute(
+                """INSERT INTO records (name, value) VALUES ('best_streak', ?)
+                   ON CONFLICT (name) DO UPDATE SET value = excluded.value""",
+                (streak,),
+            )
 
     def completed_write(self, owner: str, request_id: str, payload_hash: str) -> bool:
         row = self.db.execute(
