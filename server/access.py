@@ -17,6 +17,8 @@ from starlette.requests import HTTPConnection, Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.websockets import WebSocket
 
+from .closes import SIGN_IN
+
 COOKIE = "__Host-letters-access"
 SESSION_SECONDS = 90 * 24 * 60 * 60
 # ASGI scope key holding the signed-in side, for handlers behind the middleware.
@@ -341,7 +343,7 @@ class AccessMiddleware:
             if session is None or path != f"/ws/{session[0]}":
                 socket = WebSocket(scope, receive, send)
                 await socket.accept()
-                await socket.close(code=1008, reason="Sign in to play.")
+                await socket.close(code=SIGN_IN[0], reason=SIGN_IN[1])
                 return
             side, expires = session
             scope[SESSION_SIDE] = side
@@ -355,11 +357,11 @@ class AccessMiddleware:
                     await send(
                         {
                             "type": "websocket.close",
-                            "code": 1008,
-                            "reason": "Sign in to play.",
+                            "code": SIGN_IN[0],
+                            "reason": SIGN_IN[1],
                         }
                     )
-                    return {"type": "websocket.disconnect", "code": 1008}
+                    return {"type": "websocket.disconnect", "code": SIGN_IN[0]}
 
             await self.app(scope, authenticated_receive, send)
             return

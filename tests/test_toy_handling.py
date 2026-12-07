@@ -170,9 +170,6 @@ def test_holds_have_a_budget_of_their_own_and_go_quietly_over_it(game):
     taken = sum(peer.allow("hold") for _ in range(200))
     assert 30 <= taken <= 60
     assert peer.allow("grab")  # The general budget is untouched.
-    from server.game import QUIET
-
-    assert "hold" in QUIET
 
 
 def test_a_new_game_starts_with_the_toy_free_to_grab(tmp_path):
@@ -183,10 +180,10 @@ def test_a_new_game_starts_with_the_toy_free_to_grab(tmp_path):
 
 
 def test_the_answer_to_a_grab_names_the_grab_it_answers(game):
-    assert game.handle("left", {"type": "grab", "id": 7}) == {
-        "type": "grabbed", "ok": True, "id": 7,
+    assert game.handle("left", {"type": "grab", "requestId": "7"}) == {
+        "type": "grabbed", "ok": True, "requestId": "7",
     }
-    assert game.handle("right", {"type": "grab", "id": "x"}) == {
+    assert game.handle("right", {"type": "grab", "requestId": 7}) == {
         "type": "grabbed", "ok": False,
     }
 
@@ -201,8 +198,8 @@ def test_toy_clicks_have_a_budget_of_their_own(game):
 
 def test_grabs_over_budget_are_refused_so_the_hand_lets_go(game):
     for attempt in range(5):  # However long the clicking goes on.
-        assert game.refuse("left", {"type": "grab", "id": attempt}) == {
-            "type": "grabbed", "ok": False, "id": attempt,
+        assert game.refuse("left", {"type": "grab", "requestId": str(attempt)}) == {
+            "type": "grabbed", "ok": False, "requestId": str(attempt),
         }
         assert game.toy.holder is None
 

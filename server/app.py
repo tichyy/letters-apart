@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from .access import SESSION_SIDE, Access, AccessMiddleware, game_preloads, page_headers
+from .closes import REPLACED
 from .game import SIDES, Game, Peer
 from .image_routes import ImageService
 from .image_routes import router as image_router
@@ -140,7 +141,7 @@ def create_app(
                 await socket.send_json({"type": "occupied"})
                 await socket.close(code=1008, reason="That home is already occupied.")
                 return
-            old.drop(4001, "Opened in another window.")
+            old.drop(*REPLACED)
         elif old:
             old.drop(1000, "Reconnected.")
 
@@ -149,7 +150,7 @@ def create_app(
         game.peers[side] = peer
         game.players[side].paused = False
         # The whole world as it stands, so the dog is drawn from the first frame.
-        peer.send({**game.snapshot(), "type": "welcome", "side": side})
+        peer.send(game.welcome(side))
         peer.send(game.chat.sync())
         writer = asyncio.create_task(peer.write())
 
