@@ -696,7 +696,7 @@ def test_database_uses_wal_and_records_its_schema_version(tmp_path):
     Store(path).close()
     with closing(sqlite3.connect(path)) as db:
         assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
 
 
 @pytest.mark.parametrize("kind", ["teleport", None, 7, ["interact"], {"type": "write"}])

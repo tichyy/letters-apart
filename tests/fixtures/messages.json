@@ -47,7 +47,7 @@
           "body": "Ahoj!",
           "to": "",
           "from": "",
-          "date": "2026-12-07 17:23:22",
+          "date": "2026-12-07 18:28:50",
           "stamp": 1,
           "image": null
         }
@@ -69,7 +69,7 @@
           "body": "Ahoj!",
           "to": "",
           "from": "",
-          "date": "2026-12-07 17:23:22",
+          "date": "2026-12-07 18:28:50",
           "stamp": 1,
           "image": null
         }
@@ -142,6 +142,17 @@
         "frame": 1,
         "step": 1,
         "holder": null
+      },
+      "rally": {
+        "streak": 0,
+        "best": 0,
+        "end": {
+          "serial": 0,
+          "streak": 0,
+          "best": 0,
+          "newBest": false,
+          "x": 0.0
+        }
       }
     },
     {
@@ -195,6 +206,17 @@
         "frame": 1,
         "step": 0,
         "holder": null
+      },
+      "rally": {
+        "streak": 0,
+        "best": 0,
+        "end": {
+          "serial": 0,
+          "streak": 0,
+          "best": 0,
+          "newBest": false,
+          "x": 0.0
+        }
       },
       "side": "right"
     },

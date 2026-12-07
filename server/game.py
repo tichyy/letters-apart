@@ -16,6 +16,7 @@ from fastapi import WebSocket
 
 from .chat import MAX_RAW_LENGTH, Chat, clean
 from .dog import Dog, Errand
+from .rally import Rally
 from .toy import Toy
 from .world import WORLD
 from .closes import REPLACED, RESYNC
@@ -205,6 +206,7 @@ class Game:
         self.peers: dict[str, Peer] = {}
         self.dog = Dog.behind(WORLD, WORLD["desks"][DOG_OWNER], self.players[DOG_OWNER].facing)
         self.toy = Toy.at_start(WORLD)
+        self.rally = Rally(best=store.best_streak())
         self.world_credit = 0.0
         self.mail = {side: store.summary(side) for side in SIDES}
         self.last_tick: float | None = None
@@ -237,6 +239,7 @@ class Game:
             ],
             "dog": self.dog.snapshot(),
             "toy": self.toy.snapshot(),
+            "rally": self.rally.snapshot(),
         }
 
     def step(self, seconds: float = 1 / WORLD["tickRate"]) -> None:
@@ -279,6 +282,7 @@ class Game:
         while self.world_credit >= 1 - 1e-9:
             self.world_credit -= 1
             self.toy.update(1 / WORLD["tickRate"])
+            self.rally.update(self.toy)
             self.dog.update(
                 owner.x,
                 owner.facing if owner.moving else 0,
@@ -398,7 +402,14 @@ class Game:
 
     def grab(self, side: str, message: dict, _token: str | None) -> dict:
         """Take the toy, from anywhere, unless the other player has it in hand."""
-        return grabbed(message, self.toy.grab(side))
+        was_free = self.toy.free
+        ok = self.toy.grab(side)
+        if ok and was_free:
+            best = self.rally.best
+            self.rally.grabbed(side, self.toy)
+            if self.rally.best != best:
+                self.store.set_best_streak(self.rally.best)
+        return grabbed(message, ok)
 
     def refuse(self, side: str, message: dict) -> dict | None:
         """The answer to a message over its budget, if it gets one."""
