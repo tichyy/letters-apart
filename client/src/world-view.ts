@@ -71,8 +71,6 @@ export class WorldView {
   private scenery: { layer: RepeatingLayer; speed: number; drift: number }[] = [];
   private cursorLayout = '';
   private bubbleCutout!: BubbleCutout;
-  /** The canvas's place on the page, read by bubbleAnchors before the chat lays out. */
-  private bubbleCanvas?: DOMRect;
 
   constructor(private scene: Phaser.Scene) {}
 
@@ -221,9 +219,23 @@ export class WorldView {
     return this.toScreen(position.x, groundY + position.y - 104, this.scene.game.canvas.getBoundingClientRect());
   }
 
+  /**
+   * This frame's speech bubbles: `render` lays them out on the page at their anchors
+   * (none without `own`, while not in the world) and returns where they are, to show
+   * them through the world. The page is read once, before `render` writes to it.
+   */
+  drawBubbles(own: Side | null, render: (anchors: Partial<Record<Side, BubbleAnchor>>) => BubbleHole[]): void {
+    if (!own) {
+      render({});
+      this.bubbleCutout.holes = [];
+      return;
+    }
+    const canvas = this.scene.game.canvas.getBoundingClientRect();
+    this.bubbleCutout.holes = this.cutouts(render(this.bubbleAnchors(own, canvas)), canvas);
+  }
+
   /** Where each character's speech bubble points: just over its head, if it is in view. */
-  bubbleAnchors(own: Side): Partial<Record<Side, BubbleAnchor>> {
-    const canvas = this.bubbleCanvas = this.scene.game.canvas.getBoundingClientRect();
+  private bubbleAnchors(own: Side, canvas: DOMRect): Partial<Record<Side, BubbleAnchor>> {
     const anchors: Partial<Record<Side, BubbleAnchor>> = {};
     for (const [side, sprite] of this.sprites) {
       // The head's top is 34 art pixels (68 world units) above the feet.
@@ -235,14 +247,9 @@ export class WorldView {
   }
 
   /** Where to show the speech bubbles through the world, from their place on the page. */
-  cutBubbles(holes: BubbleHole[]): void {
-    this.bubbleCutout.holes = [];
-    // Bubbles show only at anchors, so bubbleAnchors read the canvas this frame: reading
-    // it again here, after the chat moved its bubbles, would lay the page out twice.
-    const canvas = this.bubbleCanvas;
-    if (!holes.length || !canvas) return;
+  private cutouts(holes: BubbleHole[], canvas: DOMRect): BubbleCutout['holes'] {
     const scale = this.scene.scale.width / canvas.width;
-    this.bubbleCutout.holes = holes.map(({ art, left, top }) => ({
+    return holes.map(({ art, left, top }) => ({
       art, x: Math.round((left - canvas.left) * scale), y: Math.round((top - canvas.top) * scale),
     }));
   }
