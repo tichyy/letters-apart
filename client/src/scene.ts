@@ -3,6 +3,7 @@ import world from '../../world.json';
 import type { Connection } from './connection';
 import { Controls } from './controls';
 import { LocalPrediction } from './local-prediction';
+import { DogMood } from './dog-mood';
 import { RallyFeed } from './rally-feed';
 import { RallyPopups } from './rally-popups';
 import { ToyHand } from './toy-hand';
@@ -25,6 +26,7 @@ export class WorldScene extends Phaser.Scene {
   private grabPointer?: number;
   private pointer?: { x: number; y: number; touch: boolean };
   private rallyFeed = new RallyFeed();
+  private dogMood = new DogMood();
   private rallyPopups?: RallyPopups;
 
   constructor(private connection: Connection, private ui: UI) {
@@ -74,6 +76,7 @@ export class WorldScene extends Phaser.Scene {
     if (!own) return;
     const fresh = message.type === 'welcome';
     this.view.recordWorld(message.dog, message.toy, fresh);
+    this.dogMood.observe(message.rally, message.toy, performance.now(), fresh);
     for (const event of this.rallyFeed.observe(message.rally, fresh)) {
       // A catch shows at the toy as this screen draws it; an ending where it came down.
       const at = event.kind === 'catch' ? this.view.shownToy ?? message.toy : { x: event.x, y: 0 };
@@ -178,6 +181,7 @@ export class WorldScene extends Phaser.Scene {
     this.view.followPlayer(pose.x);
     this.updateHand(delta);
     this.rallyPopups?.render(point => this.view.toyOnPage(point, popupLift));
+    this.ui.chat.setDog(this.dogMood.says(performance.now()));
     this.view.drawBubbles(this.connection.side, anchors => this.ui.chat.render(anchors));
     const anchor = this.ui.noticeAnchor;
     if (anchor) {

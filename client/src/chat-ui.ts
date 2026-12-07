@@ -1,5 +1,5 @@
 import { artPixels, paintBubble, tailHeight, tipInset } from './bubble-art';
-import { layoutBubbles, type BubbleBox } from './bubble-layout';
+import { layoutBubbles, type BubbleBox, type Speaker } from './bubble-layout';
 import { renderCaret } from './caret';
 import { ChatLog, fitEdit, type Bubble } from './chat';
 import { randomId } from './connection';
@@ -38,11 +38,13 @@ interface BubbleParts {
 export class ChatUI {
   private log = new ChatLog();
   private input: HTMLInputElement;
-  private bubbles: Record<Side, BubbleParts>;
-  private rendered: Record<Side, string> = { left: '', right: '' };
-  private painted: Record<Side, string> = { left: '', right: '' };
+  private bubbles: Record<Speaker, BubbleParts>;
+  private rendered: Record<Speaker, string> = { left: '', right: '', dog: '' };
+  private painted: Record<Speaker, string> = { left: '', right: '', dog: '' };
   /** The corner each showing bubble's tail hangs from, kept from frame to frame. */
-  private tails: Partial<Record<Side, Side>> = {};
+  private tails: Partial<Record<Speaker, Side>> = {};
+  /** What the dog says (dog-mood.ts), if anything. */
+  private dogSays: string | null = null;
   private side?: Side;
   private opened = false;
   /** What the field held after the last edit, cleaned and within the width limit. */
@@ -62,7 +64,7 @@ export class ChatUI {
   ) {
     const layer = document.createElement('div');
     layer.id = 'chat';
-    this.bubbles = { left: this.bubble(), right: this.bubble() };
+    this.bubbles = { left: this.bubble(), right: this.bubble(), dog: this.bubble() };
     this.input = Object.assign(document.createElement('input'), {
       id: 'chat-input', type: 'text', autocomplete: 'off', enterKeyHint: 'send',
     });
@@ -70,7 +72,7 @@ export class ChatUI {
     this.input.spellcheck = false;
     // Focused only by opening the chat (T or the button), never by Tab.
     this.input.tabIndex = -1;
-    layer.append(this.bubbles.left.element, this.bubbles.right.element, this.input);
+    layer.append(this.bubbles.dog.element, this.bubbles.left.element, this.bubbles.right.element, this.input);
     game.before(layer);
 
     this.input.addEventListener('input', event => {
@@ -122,6 +124,11 @@ export class ChatUI {
     this.changed();
   }
 
+  /** The dog's line, shown in its bubble while it is in view; null for none. */
+  setDog(text: string | null): void {
+    this.dogSays = text;
+  }
+
   toggle(): void {
     if (this.opened) this.close();
     else this.show();
@@ -154,15 +161,17 @@ export class ChatUI {
 
   /** Each frame: a bubble over each character in view (undefined: not in view).
    * Returns the bubbles shown, for the game to cut out of the world above them. */
-  render(anchors: Partial<Record<Side, BubbleAnchor>>): BubbleHole[] {
+  render(anchors: Partial<Record<Speaker, BubbleAnchor>>): BubbleHole[] {
     if (!this.side) return [];
     const now = performance.now();
     // Fill both bubbles, then measure both, then place both together: every read
     // before any write, so the frame lays out once.
-    const shown: { side: Side; lines: Bubble['lines'] }[] = [];
-    for (const side of ['left', 'right'] as const) {
+    const shown: { side: Speaker; lines: Bubble['lines'] }[] = [];
+    for (const side of ['left', 'right', 'dog'] as const) {
       const { element } = this.bubbles[side];
-      const bubble = this.log.bubble(side, now);
+      const bubble: Bubble = side === 'dog'
+        ? { lines: this.dogSays ? [{ id: 'dog', text: this.dogSays, opacity: 1 }] : [], draft: null }
+        : this.log.bubble(side, now);
       if (!anchors[side] || (!bubble.lines.length && bubble.draft === null)) {
         if (!element.hidden) element.hidden = true;
         delete this.tails[side];
@@ -182,7 +191,7 @@ export class ChatUI {
     const unit = Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--art-pixel')) * ratio) || 4;
     const artPixel = unit / ratio;
     const bounds = this.input.parentElement!.getBoundingClientRect();
-    const boxes: Partial<Record<Side, BubbleBox>> = {};
+    const boxes: Partial<Record<Speaker, BubbleBox>> = {};
     for (const { side } of shown) {
       const anchor = anchors[side]!;
       const { width, height } = this.bubbles[side].element.getBoundingClientRect();
@@ -228,7 +237,7 @@ export class ChatUI {
   }
 
   /** Repaint a bubble's art when its size or tail changes, in device pixels. */
-  private paint(side: Side, tail: Side, width: number, height: number, unit: number): void {
+  private paint(side: Speaker, tail: Side, width: number, height: number, unit: number): void {
     const key = `${width}:${height}:${unit}:${tail}`;
     if (key === this.painted[side]) return;
     this.painted[side] = key;
@@ -239,7 +248,7 @@ export class ChatUI {
   }
 
   /** Rebuild a bubble's lines only when what it says changes. */
-  private fill(side: Side, bubble: Bubble, caret?: number): void {
+  private fill(side: Speaker, bubble: Bubble, caret?: number): void {
     const key = JSON.stringify([bubble.lines.map(line => [line.id, line.text]), bubble.draft, caret]);
     if (key === this.rendered[side]) return;
     this.rendered[side] = key;

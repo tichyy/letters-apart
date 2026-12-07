@@ -72,3 +72,34 @@ test('a new bubble by the screen edge opens the other way', () => {
   assert.equal(placed.tail, 'right');
   assert.ok(right(placed) <= 1280 - 8);
 });
+
+// The dog's bubble: its head is lower than a player's, so its box sits lower.
+const dogBox = (x, width = 120) => box(x, width, 44, 440);
+const overlaps = (a, aBox, b, bBox) => !(a.left + aBox.width <= b.left || b.left + bBox.width <= a.left
+  || a.top + aBox.height <= b.top || b.top + bBox.height <= a.top);
+
+test("the dog's bubble alone sits over its head like anyone's", () => {
+  const placed = layoutBubbles({ dog: dogBox(300) }, options).dog;
+  assert.deepEqual(placed, { left: 290, top: 440 - 12 - 44, tail: 'left' });
+});
+
+test("the dog's bubble opens away from a player's beside it, clear of it", () => {
+  for (const [playerX, dogX] of [[600, 640], [640, 600]]) {
+    const boxes = { left: box(playerX), dog: dogBox(dogX) };
+    const placed = layoutBubbles(boxes, options);
+    assert.ok(!overlaps(placed.dog, boxes.dog, placed.left, boxes.left), JSON.stringify(placed));
+    assert.equal(placed.dog.tail, dogX > playerX ? 'left' : 'right');
+  }
+});
+
+test("between both players, the dog's bubble goes above theirs rather than over them", () => {
+  const boxes = { left: box(560), right: box(720), dog: dogBox(640, 200) };
+  const placed = layoutBubbles(boxes, options);
+  for (const side of ['left', 'right']) {
+    assert.ok(!overlaps(placed.dog, boxes.dog, placed[side], boxes[side]), JSON.stringify(placed));
+  }
+  assert.ok(placed.dog.top >= 8);
+  // The players' bubbles stay where they would be without it.
+  const without = layoutBubbles({ left: boxes.left, right: boxes.right }, options);
+  assert.deepEqual([placed.left, placed.right], [without.left, without.right]);
+});
