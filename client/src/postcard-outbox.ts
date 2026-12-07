@@ -69,18 +69,13 @@ export class PostcardOutbox {
     return true;
   }
 
-  /**
-   * How a server error relates to the packed postcard:
-   * 'stale': the answer to a request we no longer wait for, to ignore.
-   * 'unrelated': a general error while ours is still waiting, which keeps waiting.
-   * 'final': nothing waits any more; an error for ours drops it, keeping the draft.
-   */
-  fail(requestId?: string): 'stale' | 'unrelated' | 'final' {
-    if (requestId && requestId !== this.pending?.message.requestId) return 'stale';
-    if (!requestId) return this.pending ? 'unrelated' : 'final';
+  /** A server error for request `requestId`. If it refuses the postcard waiting to be
+   * written, drops it, keeping its draft, and returns true. */
+  fail(requestId: string): boolean {
+    if (requestId !== this.pending?.message.requestId) return false;
     this.pending = undefined;
     this.storage.removeItem(keys.pending);
-    return 'final';
+    return true;
   }
 
   readDraft(): Draft {
