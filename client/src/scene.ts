@@ -149,7 +149,7 @@ export class WorldScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (!this.active || !this.connection.ready || !this.players.length) {
       // Reconnecting, you can keep typing: keep the bubbles where they were.
-      this.view.cutBubbles(this.ui.chat.render(this.active && this.connection.side ? this.view.bubbleAnchors(this.connection.side) : {}));
+      this.view.drawBubbles(this.active ? this.connection.side : null, anchors => this.ui.chat.render(anchors));
       this.ui.setHint('');
       this.ui.setGalleryAvailable(false);
       return;
@@ -164,7 +164,7 @@ export class WorldScene extends Phaser.Scene {
     // The camera first: the held toy is placed from where the pointer is in the world.
     this.view.followPlayer(pose.x);
     this.updateHand(delta);
-    this.view.cutBubbles(this.ui.chat.render(this.view.bubbleAnchors(this.connection.side!)));
+    this.view.drawBubbles(this.connection.side, anchors => this.ui.chat.render(anchors));
     const anchor = this.ui.noticeAnchor;
     if (anchor) {
       const { x, y } = this.view.noticeAnchor(anchor);
