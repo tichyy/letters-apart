@@ -3,6 +3,7 @@ import type { Connection } from './connection';
 import { ChatUI } from './chat-ui';
 import { PhotoEditor } from './photo-editor';
 import { PostcardOutbox } from './postcard-outbox';
+import { GalleryPaging } from './gallery-paging';
 import { pinchedWidth, scrollAround } from './card-zoom';
 import { postcardArt, stampArt } from './art';
 import world from '../../world.json';
@@ -44,9 +45,8 @@ export class UI {
   private rescaleText?: () => void;
   private zoomCleanup?: () => void;
   private measureContext?: CanvasRenderingContext2D;
-  private galleryFromEnd = false;
+  private readonly paging = new GalleryPaging();
   private galleryFront = true;
-  private galleryIndex = 0;
   private libraryReader?: (cards: Postcard[], start: number, pages: LibraryPages) => void;
   /** The loading screen stays until the world is built and we know our place in it. */
   private worldBuilt = false;
@@ -232,9 +232,8 @@ export class UI {
 
   openLibrary(): void {
     if (this.captured || this.galleryButton.hidden) return;
-    this.galleryFromEnd = false;
+    this.paging.open();
     this.galleryFront = true;
-    this.galleryIndex = 0;
     this.requestInteraction('gallery');
   }
 
@@ -398,33 +397,27 @@ export class UI {
   }
 
   gallery(cards: Postcard[], page: number, hasMore: boolean): void {
-    const start = this.galleryFromEnd ? cards.length - 1 : Math.min(this.galleryIndex, cards.length - 1);
-    this.galleryIndex = 0;
-    this.galleryFromEnd = false;
-    if (!cards.length) {
+    const start = this.paging.arrived(cards, page);
+    if (start < 0) {
       if (this.libraryReader) this.panel.close();
       this.toast('Nothing to see here yet...',
         this.side ? { x: world.desks[this.side], y: 28 } : undefined);
       return;
     }
-    const turnPage = (target: number, fromEnd: boolean): boolean => {
-      if (!this.send({ type: 'gallery', page: target })) {
-        this.toast('Connection lost. Reopen your library when connected.');
-        return false;
-      }
-      this.galleryFromEnd = fromEnd;
-      return true;
+    const turnPage = (target: number): boolean => {
+      if (this.send({ type: 'gallery', page: target })) return true;
+      this.toast('Connection lost. Reopen your library when connected.');
+      return false;
     };
     this.read(cards, start, {
-      previous: page > 0 ? () => turnPage(page - 1, true) : undefined,
-      next: hasMore ? () => turnPage(page + 1, false) : undefined,
+      previous: page > 0 ? () => turnPage(this.paging.previous()) : undefined,
+      next: hasMore ? () => turnPage(this.paging.next()) : undefined,
       remove: (id, index) => {
         if (!this.send({ type: 'delete', id, page })) {
           this.toast('Connection lost. Please try again when connected.');
           return false;
         }
-        this.galleryIndex = index;
-        this.galleryFromEnd = cards.length === 1 && page > 0;
+        this.paging.removing(index);
         return true;
       },
     });
