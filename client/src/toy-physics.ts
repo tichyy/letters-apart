@@ -15,16 +15,12 @@ export interface ToyMotion {
   spin: number;
 }
 
-const toyFrames = 8;
-const toyFlat = [1, 5];
-const toyBounceAbove = 120;
-const toyBounceKeep = 0.35;
-const toyBounceSlide = 0.5;
-const toyFriction = 900;
-const toyWallKeep = 0.5;
-const toySpinPerSpeed = 13 / 300;
-const toyMinSpin = 8;
-export const toyHeldFrame = 3;
+const {
+  frames: toyFrames, flat: toyFlat, bounceAbove: toyBounceAbove, bounceKeep: toyBounceKeep,
+  bounceSlide: toyBounceSlide, friction: toyFriction, wallKeep: toyWallKeep,
+  spinPerSpeed: toySpinPerSpeed, minSpin: toyMinSpin,
+} = world.toy;
+export const toyHeldFrame = world.toy.heldFrame;
 
 export function toyResting(motion: ToyMotion): boolean {
   return motion.y === 0 && motion.vy === 0 && motion.vx === 0;

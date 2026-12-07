@@ -6,6 +6,8 @@ import type { ChatLine, Side } from './protocol';
 const widths = new Map(Object.entries(chat.widths).flatMap(
   ([width, characters]) => [...characters].map(character => [character, Number(width)] as const),
 ));
+// Every character either side takes for whitespace, shared with server/chat.py.
+const spaces = new Set(chat.whitespace);
 /** The last part of a line's life, in milliseconds, during which it fades out. */
 const fadeTime = 300;
 
@@ -18,7 +20,10 @@ export function chatWidth(text: string): number {
 
 /** What the pixel font can draw of text, with any whitespace as a plain space. */
 function drawable(text: string): string {
-  return [...text.normalize('NFC').replace(/\s/g, ' ')].filter(character => widths.has(character)).join('');
+  return [...text.normalize('NFC')]
+    .map(character => (spaces.has(character) ? ' ' : character))
+    .filter(character => widths.has(character))
+    .join('');
 }
 
 /** As much of the start of drawable text as fits in `room` pixels. */

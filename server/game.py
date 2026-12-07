@@ -9,7 +9,6 @@ import sqlite3
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Callable
 
 from fastapi import WebSocket
@@ -17,13 +16,13 @@ from fastapi import WebSocket
 from .chat import MAX_RAW_LENGTH, Chat, clean
 from .dog import Dog, Errand
 from .toy import Toy
+from .world import WORLD
 from .closes import RESYNC
 from .images import IMAGE_ID
 from .store import Store, session_owner
 
 SIDES = ("left", "right")
 GALLERY_PAGE_SIZE = 12
-WORLD = json.loads((Path(__file__).resolve().parent.parent / "world.json").read_text())
 # Non-movement messages (interactions, reads, writes) per peer: sustained rate and burst.
 MESSAGE_RATE = 10
 MESSAGE_BURST = 20
@@ -50,7 +49,7 @@ BUDGETS = {
 # How far a client's inputs may run ahead of the server: the input queue limit, and
 # the catch-up allowance a stalled connection earns. They must match, or a backlog
 # larger than the allowance never drains and the player stays permanently delayed.
-MAX_BUFFERED_INPUTS = 2 * WORLD["tickRate"]
+MAX_BUFFERED_INPUTS = WORLD["maxBufferedInputs"]
 # /healthz fails when no tick has completed successfully within this many seconds.
 HEALTHY_WITHIN = 1.0
 # The dog and its toy step at the tick rate by wall time; after a stall they catch up
@@ -424,7 +423,7 @@ class Game:
     def receive_inputs(self, side: str, message: dict, _token: str | None) -> None:
         player = self.players[side]
         inputs = message.get("inputs")
-        if not isinstance(inputs, list) or not 1 <= len(inputs) <= 8:
+        if not isinstance(inputs, list) or not 1 <= len(inputs) <= WORLD["inputBatch"]:
             raise Desync("Invalid movement input.")
         # Validate the entire batch before modifying movement state.
         previous = player.received
