@@ -1,11 +1,10 @@
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from fontTools.ttLib import TTFont
 
-from conftest import join, receive_type
+from conftest import connect, join, receive_type
 from server.app import create_app
 from server.chat import CHAT, MAX_RAW_LENGTH, WIDTHS, Chat, clean, lifetime
 from server.game import CHAT_BURST, Game, Peer
@@ -22,7 +21,8 @@ def game(tmp_path):
     game.chat.clock = lambda: 50.0
     game.sent = {"left": [], "right": []}
     for side in ("left", "right"):
-        game.peers[side] = SimpleNamespace(send=game.sent[side].append)
+        connect(game, side, send=game.sent[side].append)
+        game.sent[side].clear()  # Its welcome.
     yield game
     store.close()
 

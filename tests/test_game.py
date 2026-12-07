@@ -3,14 +3,13 @@ import json
 import math
 import sqlite3
 from contextlib import closing
-from types import SimpleNamespace
 
 import pytest
 from fastapi import WebSocket
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from conftest import join, receive_type
+from conftest import connect, join, receive_type
 from server.app import create_app
 from server.game import WORLD, Game, Peer
 from server.store import Store
@@ -410,7 +409,8 @@ def test_mailbox_checks_and_delivery_animate_for_both_players_without_moving_the
 ):
     events = {peer: [] for peer in ("left", "right")}
     for peer in events:
-        game.peers[peer] = SimpleNamespace(send=events[peer].append)
+        connect(game, peer, send=events[peer].append)
+        events[peer].clear()  # Its welcome.
     owner = game.players[side]
     owner.x = WORLD["mailboxes"][side] + 20
     position = (owner.x, owner.y)

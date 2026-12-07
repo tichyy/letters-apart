@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import secrets
 import sqlite3
 import time
 from collections import deque
@@ -44,12 +43,7 @@ class ImageService:
             if authorization.startswith("Bearer ")
             else ""
         )
-        peer = self.game.peers.get(side)
-        if (
-            not peer
-            or not token.isascii()
-            or not secrets.compare_digest(peer.token, token)
-        ):
+        if not self.game.authorised(side, token):
             raise HTTPException(401, "Reconnect to the game to use photos.")
         return side, session_owner(side, token)
 

@@ -1,7 +1,6 @@
-from types import SimpleNamespace
-
 import pytest
 
+from conftest import connect, disconnect
 from server.game import Game, Peer, WORLD
 from server.store import Store
 
@@ -11,7 +10,8 @@ def game(tmp_path):
     store = Store(tmp_path / "network.sqlite3")
     game = Game(store)
     game.events = []
-    game.peers["left"] = SimpleNamespace(send=game.events.append)
+    connect(game, "left", send=game.events.append)
+    game.events.clear()  # Its welcome.
     yield game
     store.close()
 
@@ -111,13 +111,14 @@ def test_interaction_cannot_reference_invalid_or_unreceived_inputs(game, after):
 def test_reconnect_only_acknowledges_applied_inputs_and_finishes_falling(game):
     inputs(game, 1, 2, jump=True)
     game.step()
-    game.stop("left")
+    disconnect(game, "left")
     player = game.players["left"]
     assert player.ack == player.received == 1
     assert not player.inputs
     for _ in range(60):
         game.step()
     assert player.y == 0
+    connect(game, "left")
     inputs(game, 2, 1)
     game.step()
     assert player.ack == 2

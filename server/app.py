@@ -15,7 +15,6 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from .access import SESSION_SIDE, Access, AccessMiddleware, game_preloads, page_headers
-from .closes import REPLACED
 from .game import SIDES, Game, Peer
 from .image_routes import ImageService
 from .image_routes import router as image_router
@@ -133,51 +132,18 @@ def create_app(
             return
 
         game: Game = app.state.game
-        old = game.peers.get(side)
-        if old and old.token != token:
-            # A signed-in owner may move their home to this window; anyone else
-            # (or anyone at all when sign-in is off) must pick the free home.
-            if socket.scope.get(SESSION_SIDE) != side:
-                await socket.send_json({"type": "occupied"})
-                await socket.close(code=1008, reason="That home is already occupied.")
-                return
-            old.drop(*REPLACED)
-        elif old:
-            old.drop(1000, "Reconnected.")
-
-        game.stop(side)
         peer = Peer(socket, token)
-        game.peers[side] = peer
-        game.players[side].paused = False
-        # The whole world as it stands, so the dog is drawn from the first frame.
-        peer.send(game.welcome(side))
-        peer.send(game.chat.sync())
+        # A signed-in owner may move their home to this window; anyone else (or anyone
+        # at all when sign-in is off) must pick the free home.
+        if not game.join(side, peer, may_replace=socket.scope.get(SESSION_SIDE) == side):
+            await socket.send_json({"type": "occupied"})
+            await socket.close(code=1008, reason="That home is already occupied.")
+            return
         writer = asyncio.create_task(peer.write())
 
         async def receive() -> None:
-            while True:
-                raw = await socket.receive_text()
-                if game.peers.get(side) is not peer:
-                    return
-                if len(raw) > 8192:
-                    peer.drop(1009, "Message too large.")
-                    return
-                try:
-                    message = json.loads(raw)
-                except ValueError:
-                    message = None
-                if not isinstance(message, dict):
-                    peer.send({"type": "error", "message": "Invalid message."})
-                    continue
-                # Everything but movement may touch the database on the game's
-                # thread, so it is budgeted (Peer.allow).
-                if not peer.allow(message.get("type")):
-                    if refused := game.refuse(side, message):
-                        peer.send(refused)
-                    continue
-                response = game.respond(side, message, peer.token)
-                if response:
-                    peer.send(response)
+            while game.receive(side, peer, await socket.receive_text()):
+                pass
 
         reader = asyncio.create_task(receive())
         dropped = asyncio.create_task(peer.dropped.wait())
@@ -185,9 +151,7 @@ def create_app(
         try:
             await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         finally:
-            if game.peers.get(side) is peer:
-                del game.peers[side]
-                game.stop(side)
+            game.leave(side, peer)
             for task in tasks:
                 task.cancel()
             for task in tasks:

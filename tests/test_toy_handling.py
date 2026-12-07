@@ -1,10 +1,9 @@
 """Grabbing, holding and throwing the toy, as the server referees it."""
 
 import math
-from types import SimpleNamespace
-
 import pytest
 
+from conftest import connect, disconnect
 from server.game import WORLD, Game, Peer
 from server.store import Store
 from server.toy import HELD_FRAME, HELD_SILENCE, START_OFFSET
@@ -18,7 +17,7 @@ def game(tmp_path):
     store = Store(tmp_path / "postcards.sqlite3")
     game = Game(store)
     for side in ("left", "right"):
-        game.peers[side] = SimpleNamespace(send=lambda message: None)
+        connect(game, side)
     game.players["left"].x = START - 30
     game.players["right"].x = START + 30
     yield game
@@ -150,16 +149,14 @@ def test_disconnecting_drops_it_every_time_however_often_it_happens(game):
     for attempt in range(50):
         assert grab(game, "left")["ok"], attempt
         game.handle("left", {"type": "hold", "x": START, "y": -20 - attempt % 10})
-        del game.peers["left"]
-        game.stop("left")
+        disconnect(game, "left")
         assert game.toy.holder is None, attempt
         assert grab(game, "right")["ok"], attempt  # Free for the other player at once.
         # Let go by leaving too, which (unlike a throw) sends no dog after it.
-        del game.peers["right"]
-        game.stop("right")
+        disconnect(game, "right")
         assert game.toy.holder is None, attempt
-        game.peers["left"] = SimpleNamespace(send=lambda message: None)
-        game.peers["right"] = SimpleNamespace(send=lambda message: None)
+        connect(game, "left")
+        connect(game, "right")
         for _ in range(30):
             game.step(DT)
     assert game.toy.holder is None

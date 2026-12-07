@@ -3,13 +3,12 @@
 import asyncio
 import json
 import sqlite3
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from conftest import join
+from conftest import connect, join
 from server.app import create_app
 from server.game import MESSAGE_BURST, WORLD, Game, Peer
 from server.store import Store
@@ -40,8 +39,8 @@ def test_reliable_overflow_drops_the_slow_peer_instead_of_raising():
 
 def test_stalled_partner_cannot_stop_the_game_loop(game):
     async def scenario():
-        game.peers["left"] = Peer(StalledSocket(), "left-player-token")
-        game.peers["right"] = Peer(StalledSocket(), "right-player-token")
+        game.join("left", Peer(StalledSocket(), "left-player-token"))
+        game.join("right", Peer(StalledSocket(), "right-player-token"))
         game.players["left"].x = WORLD["mailboxes"]["left"]
         loop = asyncio.create_task(game.run())
         # Each mailbox check broadcasts to both peers, whose writers never drain.
@@ -137,7 +136,7 @@ def test_database_errors_become_replies_with_the_request_id(game, monkeypatch, c
 
 def test_deferred_database_errors_do_not_escape_the_tick(game, monkeypatch):
     sent = []
-    game.peers["left"] = SimpleNamespace(send=sent.append)
+    connect(game, "left", send=sent.append)
     game.players["left"].x = WORLD["mailboxes"]["right"]
     game.store.write("left", "Carried")
     game.refresh_mail()
@@ -154,7 +153,7 @@ def test_deferred_database_errors_do_not_escape_the_tick(game, monkeypatch):
 
 def test_rejected_input_batch_asks_the_client_to_resync(game):
     peer = Peer(None, "left-player-token")
-    game.peers["left"] = peer
+    game.join("left", peer)
     batch = {"type": "input", "inputs": [{"seq": 5, "direction": 1}]}
     assert game.respond("left", batch) is None
     assert peer.closing == (4000, "Resynchronizing.")

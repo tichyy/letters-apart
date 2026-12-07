@@ -10,8 +10,8 @@ them against protocol.ts. After an intended protocol change, regenerate it with:
 import json
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 
+from tests.conftest import connect
 from server import closes
 from server.game import WORLD, Game
 from server.store import Store
@@ -21,7 +21,7 @@ REQUEST_ID = "0123456789abcdef0123456789abcdef"
 
 
 def examples() -> dict:
-    """Play a short game and keep the first message of each kind sent or answered."""
+    """Play a short game and keep the last message of each kind sent or answered."""
     with tempfile.TemporaryDirectory() as folder:
         store = Store(Path(folder) / "postcards.sqlite3")
         game = Game(store)
@@ -29,11 +29,10 @@ def examples() -> dict:
 
         def keep(message: dict | None) -> None:
             if message is not None:
-                sent.setdefault(message["type"], message)
+                sent[message["type"]] = message
 
         for side in ("left", "right"):
-            game.peers[side] = SimpleNamespace(send=keep, token="token")
-        keep(game.welcome("left"))
+            connect(game, side, send=keep)  # Each is welcomed.
         game.step(1 / WORLD["tickRate"])
         keep(game.snapshot())
 
@@ -47,11 +46,11 @@ def examples() -> dict:
         act("left", {"type": "interact"}, WORLD["mailboxes"]["right"])
         act("right", {"type": "interact"}, WORLD["mailboxes"]["right"])
         act("right", {"type": "gallery", "page": 0}, WORLD["desks"]["right"])
-        act("left", {"type": "write", "body": "Zase."}, WORLD["desks"]["left"])
+        act("left", {"type": "write", "body": "Zase.", "requestId": "f" * 32}, WORLD["desks"]["left"])
         act("left", {"type": "drop"})
         act("left", {"type": "say", "text": "Ahoj!", "requestId": REQUEST_ID})
         act("left", {"type": "draft", "text": "Ah"})
-        keep(game.chat.sync())  # Sent by app.py on joining: here, with a line in it.
+        keep(game.chat.sync())  # As a player joining now gets it: with a line in it.
         act("left", {"type": "grab", "requestId": "1"})
         act("left", {"type": "teleport", "requestId": REQUEST_ID})
         keep({"type": "occupied"})  # Sent by app.py, before it closes the socket.
