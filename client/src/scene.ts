@@ -3,11 +3,16 @@ import world from '../../world.json';
 import type { Connection } from './connection';
 import { Controls } from './controls';
 import { LocalPrediction } from './local-prediction';
+import { RallyFeed } from './rally-feed';
+import { RallyPopups } from './rally-popups';
 import { ToyHand } from './toy-hand';
 import { WorldView } from './world-view';
 import type { Message, Player, Side } from './protocol';
 import { actionAt, reaches, type Action } from './spots';
 import type { UI } from './ui';
+
+// Popups start this many world units above the toy, clear of the hand holding it.
+const popupLift = 6;
 
 export class WorldScene extends Phaser.Scene {
   private view = new WorldView(this);
@@ -19,6 +24,8 @@ export class WorldScene extends Phaser.Scene {
   // The pointer holding the toy, and where the last one seen is on the canvas.
   private grabPointer?: number;
   private pointer?: { x: number; y: number; touch: boolean };
+  private rallyFeed = new RallyFeed();
+  private rallyPopups?: RallyPopups;
 
   constructor(private connection: Connection, private ui: UI) {
     super('world');
@@ -35,6 +42,7 @@ export class WorldScene extends Phaser.Scene {
     const side = this.connection.side;
     if (side) this.prediction.startAt(world.desks[side]);
     this.view.create(() => this.prediction.position.x);
+    this.rallyPopups = new RallyPopups(document.querySelector<HTMLElement>('#gameplay')!);
     const detachControls = this.controls.attach(() => this.stop(), () => this.prediction.resetClock());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, detachControls);
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.pointerDown(pointer));
@@ -66,6 +74,11 @@ export class WorldScene extends Phaser.Scene {
     if (!own) return;
     const fresh = message.type === 'welcome';
     this.view.recordWorld(message.dog, message.toy, fresh);
+    for (const event of this.rallyFeed.observe(message.rally, fresh)) {
+      // A catch shows at the toy as this screen draws it; an ending where it came down.
+      const at = event.kind === 'catch' ? this.view.shownToy ?? message.toy : { x: event.x, y: 0 };
+      this.rallyPopups?.show(event, { x: at.x, y: at.y });
+    }
     this.prediction.reconcile(own, fresh);
     const partner = this.players.find(player => player.side !== own.side)!;
     this.view.recordPartner(partner, fresh);
@@ -164,6 +177,7 @@ export class WorldScene extends Phaser.Scene {
     // The camera first: the held toy is placed from where the pointer is in the world.
     this.view.followPlayer(pose.x);
     this.updateHand(delta);
+    this.rallyPopups?.render(point => this.view.toyOnPage(point, popupLift));
     this.view.drawBubbles(this.connection.side, anchors => this.ui.chat.render(anchors));
     const anchor = this.ui.noticeAnchor;
     if (anchor) {

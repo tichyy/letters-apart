@@ -254,6 +254,12 @@ export class WorldView {
     }));
   }
 
+  /** Where a point placed as the toy is (x, height off the ground) is on the page, in
+   * CSS pixels; `above` lifts it that many world units more. */
+  toyOnPage(point: { x: number; y: number }, above = 0): { x: number; y: number } {
+    return this.toScreen(point.x, groundY - toyLift + point.y - above, this.scene.game.canvas.getBoundingClientRect());
+  }
+
   /** World units to CSS pixels on the page, given the canvas's place on it. */
   private toScreen(x: number, y: number, canvas: DOMRect): { x: number; y: number } {
     const camera = this.scene.cameras.main;

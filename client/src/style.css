@@ -55,6 +55,24 @@ button:disabled { opacity: 0.6; cursor: var(--cursor-pointer); }
   opacity: 0;
 }
 #notice:empty { display: none; }
+/* Playing catch (rally-popups.ts): each popup sits at its place in the world; its text
+   rises from there and fades. */
+.rally-popups { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.rally-popup { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.rally-popup span {
+  position: absolute; left: 0; bottom: 0; transform: translateX(-50%);
+  width: max-content; line-height: 1; text-shadow: 2px 2px 0 #132d32;
+  animation: rally-rise 1.2s ease-out forwards;
+}
+.rally-end span { animation-duration: 2.6s; }
+@keyframes rally-rise {
+  from { transform: translate(-50%, 0); opacity: 1; }
+  70% { opacity: 1; }
+  to { transform: translate(-50%, calc(-40px * var(--ui-scale))); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes rally-rise { from { opacity: 1; } 70% { opacity: 1; } to { opacity: 0; } }
+}
 .bottom {
   position: absolute; bottom: max(25px, env(safe-area-inset-bottom)); left: 20px; right: 20px;
   display: flex; flex-wrap: wrap; justify-content: center; gap: calc(12px * var(--ui-scale));
