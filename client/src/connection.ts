@@ -8,7 +8,12 @@ export function randomId(): string {
 const readyTimeout = 15000;
 
 export class HttpError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
 }
 
 export class Connection {
@@ -22,11 +27,16 @@ export class Connection {
   private waiting: (() => void)[] = [];
   private readonly token: string;
 
+  private readonly receive: (message: Message) => void;
+  // Each (re)connection attempt, before the socket opens.
+  private readonly connecting: () => void;
+
   constructor(
-    private readonly receive: (message: Message) => void,
-    // Each (re)connection attempt, before the socket opens.
-    private readonly connecting: () => void,
+    receive: (message: Message) => void,
+    connecting: () => void,
   ) {
+    this.receive = receive;
+    this.connecting = connecting;
     this.token = sessionStorage.getItem('letters-token') ?? randomId();
     sessionStorage.setItem('letters-token', this.token);
     // A mobile browser may retain a dead socket after switching networks.

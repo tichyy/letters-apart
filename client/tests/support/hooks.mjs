@@ -3,8 +3,7 @@
 // browser) replaced by the stub beside this file.
 // Registered by `npm test`: node --import ./tests/support/hooks.mjs --test ...
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
-import ts from 'typescript';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
 
 const phaser = new URL('./phaser.mjs', import.meta.url).href;
 const asset = /\.(png|ttf)$/;
@@ -19,13 +18,10 @@ registerHooks({
   },
   load(url, context, nextLoad) {
     if (url.endsWith('.ts')) {
-      const { outputText } = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
-        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-        fileName: url,
-      });
-      return { format: 'module', source: outputText, shortCircuit: true };
+      const source = stripTypeScriptTypes(readFileSync(new URL(url), 'utf8'), { sourceUrl: url });
+      return { format: 'module', source, shortCircuit: true };
     }
-    if (url.endsWith('.json')) {
+    if (url.endsWith('.json') && !url.includes('/node_modules/')) {
       return { format: 'module', source: `export default ${readFileSync(new URL(url), 'utf8')};`, shortCircuit: true };
     }
     if (asset.test(url)) return { format: 'module', source: `export default ${JSON.stringify(url)};`, shortCircuit: true };

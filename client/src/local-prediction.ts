@@ -36,7 +36,11 @@ export class LocalPrediction {
   private accumulator = 0;
   private reconciled = false;
 
-  constructor(private sender: Sender) {}
+  private sender: Sender;
+
+  constructor(sender: Sender) {
+    this.sender = sender;
+  }
 
   /** Where to stand before the server's first state, which then takes over. */
   startAt(x: number): void {

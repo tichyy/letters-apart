@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
@@ -122,7 +123,8 @@ test('own movement advances every frame on a high-refresh display', () => {
 });
 
 test("Phaser reports real elapsed time on a slow device, even right after loading", () => {
-  const TimeStep = createRequire(import.meta.url)('phaser/src/core/TimeStep.js');
+  // Phaser's package exports only its bundle, so load the source file by path.
+  const TimeStep = createRequire(import.meta.url)(fileURLToPath(new URL('../node_modules/phaser/src/core/TimeStep.js', import.meta.url)));
   let clock = 0;
   const previousWindow = globalThis.window;
   globalThis.window = { performance: { now: () => clock } };

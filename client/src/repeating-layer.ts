@@ -39,7 +39,12 @@ class ImageLayer implements RepeatingLayer {
   private left = 0;
   private offset = 0;
 
-  constructor(private scene: Phaser.Scene, private options: LayerOptions) {
+  private scene: Phaser.Scene;
+  private options: LayerOptions;
+
+  constructor(scene: Phaser.Scene, options: LayerOptions) {
+    this.scene = scene;
+    this.options = options;
     const frame = scene.textures.get(options.texture).get(options.frame ?? '__BASE');
     this.tileWidth = frame.width * artworkScale;
     this.tileHeight = frame.height * artworkScale;

@@ -4,7 +4,13 @@ export class TouchControls {
   private pointers = new Map<number, { button: HTMLButtonElement; action: Action }>();
   private jumpRequested = false;
 
-  constructor(private root: HTMLElement, private blocked: () => boolean) {}
+  private root: HTMLElement;
+  private blocked: () => boolean;
+
+  constructor(root: HTMLElement, blocked: () => boolean) {
+    this.root = root;
+    this.blocked = blocked;
+  }
 
   attach(): () => void {
     const controller = new AbortController();

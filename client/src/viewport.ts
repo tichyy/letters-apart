@@ -42,7 +42,13 @@ export function fontPixelFor(pixelRatio: number, touch: boolean): number {
 }
 
 export class Viewport {
-  constructor(private scene: Phaser.Scene, private resize: (layout: ViewLayout) => void) {}
+  private scene: Phaser.Scene;
+  private resize: (layout: ViewLayout) => void;
+
+  constructor(scene: Phaser.Scene, resize: (layout: ViewLayout) => void) {
+    this.scene = scene;
+    this.resize = resize;
+  }
 
   attach(): () => void {
     const parent = this.scene.game.canvas.parentElement!;

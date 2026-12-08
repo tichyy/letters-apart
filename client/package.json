@@ -5,16 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "test": "node --import ./tests/support/hooks.mjs --test tests/*.test.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --import ./tests/support/hooks.mjs --test tests/*.test.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
-    "phaser": "3.90.0"
+    "phaser": "4.2.1"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
-    "typescript": "~5.9.3",
-    "vite": "^7.2.2"
+    "@types/node": "^26.6.11",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.2"
   }
 }

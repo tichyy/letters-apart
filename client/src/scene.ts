@@ -29,8 +29,13 @@ export class WorldScene extends Phaser.Scene {
   private dogMood = new DogMood();
   private rallyPopups?: RallyPopups;
 
-  constructor(private connection: Connection, private ui: UI) {
+  private connection: Connection;
+  private ui: UI;
+
+  constructor(connection: Connection, ui: UI) {
     super('world');
+    this.connection = connection;
+    this.ui = ui;
     this.controls = new Controls(ui);
     this.prediction = new LocalPrediction(connection);
   }

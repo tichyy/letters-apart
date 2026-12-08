@@ -1,5 +1,5 @@
 # Frontend
-FROM node:24-bookworm-slim AS client
+FROM node:26-trixie-slim AS client
 WORKDIR /app/client
 
 COPY client/package.json client/package-lock.json ./
@@ -11,8 +11,8 @@ COPY world.json chat.json /app/
 RUN npm run build
 
 # Server
-FROM python:3.14-slim-bookworm
-COPY --from=ghcr.io/astral-sh/uv:0.13.8 /uv /usr/local/bin/uv
+FROM python:3.15-slim-trixie
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
