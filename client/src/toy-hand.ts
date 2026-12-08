@@ -42,7 +42,11 @@ export class ToyHand {
   private accumulator = 0;
   private settledMs = 0;
 
-  constructor(readonly side: Side) {}
+  readonly side: Side;
+
+  constructor(side: Side) {
+    this.side = side;
+  }
 
   /** Can a press at `pointer` pick up the toy drawn at `toy`? From anywhere, if it's free. */
   canGrab(pointer: ToyPoint, toy: ToyPoint & { holder: Side | 'dog' | null }, touch: boolean): boolean {

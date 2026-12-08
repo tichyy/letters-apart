@@ -5,7 +5,19 @@ export class KeyboardControls {
   private keys = new Set<string>();
   private jumpRequested = false;
 
-  constructor(private blocked: () => boolean, private interact: () => void, private openLibrary: () => void, private holdDrop: (held: boolean) => void, private openChat: () => void) {}
+  private blocked: () => boolean;
+  private interact: () => void;
+  private openLibrary: () => void;
+  private holdDrop: (held: boolean) => void;
+  private openChat: () => void;
+
+  constructor(blocked: () => boolean, interact: () => void, openLibrary: () => void, holdDrop: (held: boolean) => void, openChat: () => void) {
+    this.blocked = blocked;
+    this.interact = interact;
+    this.openLibrary = openLibrary;
+    this.holdDrop = holdDrop;
+    this.openChat = openChat;
+  }
 
   attach(): () => void {
     const controller = new AbortController();

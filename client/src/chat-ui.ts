@@ -54,14 +54,21 @@ export class ChatUI {
   private lastDraftAt = -Infinity;
   private draftTimer?: number;
 
+  private readonly send: (message: ClientMessage) => boolean;
+  private readonly changed: () => void;
+  /** Touch screens keep the keyboard up after sending, for the next line. */
+  private readonly stayOpen: () => boolean;
+
   constructor(
     /** The bubbles go just behind this: the game cuts holes for them (world-view.ts). */
     game: HTMLElement,
-    private readonly send: (message: ClientMessage) => boolean,
-    private readonly changed: () => void,
-    /** Touch screens keep the keyboard up after sending, for the next line. */
-    private readonly stayOpen: () => boolean,
+    send: (message: ClientMessage) => boolean,
+    changed: () => void,
+    stayOpen: () => boolean,
   ) {
+    this.send = send;
+    this.changed = changed;
+    this.stayOpen = stayOpen;
     const layer = document.createElement('div');
     layer.id = 'chat';
     this.bubbles = { left: this.bubble(), right: this.bubble(), dog: this.bubble() };

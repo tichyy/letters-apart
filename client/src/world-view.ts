@@ -78,7 +78,11 @@ export class WorldView {
   private cursorLayout = '';
   private bubbleCutout!: BubbleCutout;
 
-  constructor(private scene: Phaser.Scene) {}
+  private scene: Phaser.Scene;
+
+  constructor(scene: Phaser.Scene) {
+    this.scene = scene;
+  }
 
   preload(onLoadError: () => void): void {
     this.scene.load.atlas('sprites', spritesImage, spritesData);

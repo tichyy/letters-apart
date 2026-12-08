@@ -24,7 +24,11 @@ export class StepPlayback<T extends { step: number }> {
   private starved = false;
   private calmMs = 0;
 
-  constructor(private blend: readonly (keyof T & string)[]) {}
+  private blend: readonly (keyof T & string)[];
+
+  constructor(blend: readonly (keyof T & string)[]) {
+    this.blend = blend;
+  }
 
   push(state: T, reset: boolean): void {
     const last = this.samples.at(-1);

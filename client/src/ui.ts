@@ -57,12 +57,21 @@ export class UI {
     return this.panel.open && this.panel.dataset.kind === 'compose' && this.outbox.waiting;
   }
 
+  private readonly send: (message: ClientMessage) => boolean;
+  private readonly join: (side: Side) => void;
+  private readonly requestInteraction: (type?: 'interact' | 'gallery') => void;
+  private readonly connection: Connection;
+
   constructor(
-    private readonly send: (message: ClientMessage) => boolean,
-    private readonly join: (side: Side) => void,
-    private readonly requestInteraction: (type?: 'interact' | 'gallery') => void,
-    private readonly connection: Connection,
+    send: (message: ClientMessage) => boolean,
+    join: (side: Side) => void,
+    requestInteraction: (type?: 'interact' | 'gallery') => void,
+    connection: Connection,
   ) {
+    this.send = send;
+    this.join = join;
+    this.requestInteraction = requestInteraction;
+    this.connection = connection;
     this.outbox = new PostcardOutbox(send);
     const root = document.querySelector<HTMLElement>('#interface')!;
     root.innerHTML = `

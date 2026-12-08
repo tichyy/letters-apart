@@ -95,7 +95,12 @@ function contains({ left, top, right, bottom, radii }: RoundedRect, x: number, y
 class Grid {
   readonly cells: Uint8Array;
 
-  constructor(readonly width: number, readonly height: number) {
+  readonly width: number;
+  readonly height: number;
+
+  constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
     this.cells = new Uint8Array(width * height);
   }
 

@@ -7,7 +7,10 @@ export class Controls {
   private keyboard: KeyboardControls;
   private touch: TouchControls;
 
-  constructor(private ui: UI) {
+  private ui: UI;
+
+  constructor(ui: UI) {
+    this.ui = ui;
     this.keyboard = new KeyboardControls(() => this.blocked, () => ui.interact(), () => ui.openLibrary(), held => ui.holdDrop(held), () => ui.chat.show());
     this.touch = new TouchControls(ui.gameplay, () => this.blocked);
   }

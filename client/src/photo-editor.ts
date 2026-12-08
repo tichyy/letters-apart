@@ -26,12 +26,19 @@ export class PhotoEditor {
   get ready(): boolean { return !this.busy && (!this.photo || !!this.url); }
   private get writing(): boolean { return this.key !== undefined; }
 
+  private readonly connection: Connection;
+  private readonly changed: () => void;
+  private readonly key?: string;
+
   constructor(
     form: HTMLFormElement,
-    private readonly connection: Connection,
-    private readonly changed: () => void,
-    private readonly key?: string,
+    connection: Connection,
+    changed: () => void,
+    key?: string,
   ) {
+    this.connection = connection;
+    this.changed = changed;
+    this.key = key;
     this.box = form.querySelector('.postcard-photo')!;
     this.image = this.box.querySelector('img')!;
     this.input = form.querySelector('.postcard-photo-input')!;

@@ -25,7 +25,13 @@ export class PostcardOutbox {
   private pending?: PendingWrite;
   private side?: Side;
 
-  constructor(private send: (message: ClientMessage) => boolean, private storage: Store = sessionStorage) {}
+  private send: (message: ClientMessage) => boolean;
+  private storage: Store;
+
+  constructor(send: (message: ClientMessage) => boolean, storage: Store = sessionStorage) {
+    this.send = send;
+    this.storage = storage;
+  }
 
   /** A packed postcard is waiting for the server's answer. */
   get waiting(): boolean { return !!this.pending; }
