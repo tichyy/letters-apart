@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import ts from 'typescript';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { closes } from '../src/protocol.ts';
 import fixture from '../../tests/fixtures/messages.json';
 
@@ -9,20 +12,23 @@ import fixture from '../../tests/fixtures/messages.json';
 // one example of every message it sends, and how it closes the socket.
 
 test("protocol.ts types every message exactly as the server sends it", () => {
-  const protocol = fileURLToPath(new URL('../src/protocol.ts', import.meta.url));
-  const check = protocol.replace(/protocol\.ts$/, 'message-contract-check.ts');
-  const source = `import type { Message } from './protocol';
+  // TypeScript 7 has no stable compiler API yet, so check a generated file with tsc.
+  const dir = mkdtempSync(join(tmpdir(), 'message-contract-'));
+  try {
+    const protocol = fileURLToPath(new URL('../src/protocol', import.meta.url));
+    writeFileSync(join(dir, 'check.ts'), `import type { Message } from ${JSON.stringify(protocol)};
 const messages: Message[] = ${JSON.stringify(fixture.messages, null, 2)};
-`;
-  const options = { strict: true, noEmit: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, moduleResolution: ts.ModuleResolutionKind.Bundler };
-  const host = ts.createCompilerHost(options);
-  const readFile = host.readFile;
-  host.readFile = file => (file === check ? source : readFile(file));
-  host.fileExists = (exists => file => file === check || exists(file))(host.fileExists);
-  const program = ts.createProgram([check], options, host);
-  const errors = ts.getPreEmitDiagnostics(program)
-    .map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
-  assert.deepEqual(errors, []);
+`);
+    const tsc = fileURLToPath(new URL('../node_modules/.bin/tsc', import.meta.url));
+    const result = spawnSync(tsc, [
+      '--ignoreConfig', '--noEmit', '--strict', '--skipLibCheck', '--types', '',
+      '--target', 'es2022', '--module', 'esnext', '--moduleResolution', 'bundler',
+      join(dir, 'check.ts'),
+    ], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the client knows the closes the server ends a connection with', () => {
