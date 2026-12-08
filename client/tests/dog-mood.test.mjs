@@ -16,19 +16,19 @@ test('it grumbles louder as the rally goes on', () => {
   assert.deepEqual(heard, [null, null, null, 'grrr...', 'grrr...', 'GRRR!', 'GRRR!', 'GRRRR!!!', 'GRRRR!!!']);
 });
 
-test('a dropped pass picked up by the dog earns a woof, for a moment', () => {
+test('a dropped pass picked up by the dog earns a hehe, for a moment', () => {
   const mood = new DogMood();
   mood.observe(rally(4), free, 0);
   mood.observe(rally(0, ended(1, 4)), free, 100);
   assert.equal(mood.says(100), null);
   mood.observe(rally(0, ended(1, 4)), dog, 900);
-  assert.equal(mood.says(900), 'woof!');
+  assert.equal(mood.says(900), 'hehe');
   mood.observe(rally(0, ended(1, 4)), dog, 2000);
-  assert.equal(mood.says(2000), 'woof!');
+  assert.equal(mood.says(2000), 'hehe');
   assert.equal(mood.says(2400), null);
 });
 
-test('no woof when a player picks the dropped toy up first, or for a plain fetch', () => {
+test('no hehe when a player picks the dropped toy up first, or for a plain fetch', () => {
   const mood = new DogMood();
   mood.observe(rally(2), free, 0);
   mood.observe(rally(0, ended(1, 2)), free, 100);
@@ -41,11 +41,11 @@ test('no woof when a player picks the dropped toy up first, or for a plain fetch
   assert.equal(mood.says(1200), null);
 });
 
-test('a new catch hushes the woof, and joining shows nothing that came before', () => {
+test('a new catch hushes the hehe, and joining shows nothing that came before', () => {
   const mood = new DogMood();
   mood.observe(rally(3), free, 0);
   mood.observe(rally(0, ended(1, 3)), dog, 100);
-  assert.equal(mood.says(100), 'woof!');
+  assert.equal(mood.says(100), 'hehe');
   mood.observe(rally(1, ended(1, 3)), left, 200);
   assert.equal(mood.says(200), null);
   const late = new DogMood();
