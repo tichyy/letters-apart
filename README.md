@@ -20,11 +20,11 @@ A 2-player world for writing postcards to each other and playing minigames.
 
 ## Features
 
-This 2D pixel-art game is a simple world for two players. Each player has a home where they can write a postcard and carry it to the other player's mailbox.
+This 2D pixel-art game is a simple world for 2 players. Each player has a home where they can write a postcard and carry it to the other player's mailbox.
 
 The features include sending/receiving postcards, attaching photos to postcards, playing fetch with the dog, playing catch with the dog toy and a real-time chat.
 
-The game works both on desktop with and phones.
+The game works both on desktop and phones.
 
 ## How it works
 
