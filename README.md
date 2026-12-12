@@ -1,18 +1,6 @@
-<div align="center">
-
 # jtpost
 
-A 2-player world for writing postcards to each other and playing minigames.
-
-
-
-[![CI](https://github.com/tichyy/letters-apart/actions/workflows/ci.yaml/badge.svg)](https://github.com/tichyy/letters-apart/actions/workflows/ci.yaml)
-![Phaser](https://img.shields.io/badge/Phaser-4-8a2be2)
-![TypeScript](https://img.shields.io/badge/TypeScript-7-3178c6)
-![Python](https://img.shields.io/badge/Python-3.15+-3776ab)
-![FastAPI](https://img.shields.io/badge/FastAPI-009688)
-
-</div>
+A 2-player world for writing postcards to each other and playing minigames.  
 
 > Disclaimer: Most of the implementation is generated with Claude Code & Codex.  
 
